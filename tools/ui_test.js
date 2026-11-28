@@ -49,7 +49,7 @@ const PLACES = { khon: ['Khon Kaen', 'Mueang Khon Kaen, Khon Kaen', 16.4322, 102
     const page = await ctx.newPage();
     page.on('console', m => { if ((m.type() === 'error' || m.type() === 'warning') && !/GL Driver Message/.test(m.text())) errors.push(m.type() + ': ' + m.text()); });
     page.on('pageerror', e => errors.push('pageerror: ' + e.message));
-    await page.route(/basemaps\.cartocdn\.com/, r => r.fulfill({ body: TILE[r.request().url().includes('light') ? 'light' : 'dark'], contentType: 'image/png', headers: {'access-control-allow-origin': '*'} }));
+    await page.route(/basemaps\.cartocdn\.com|tile\.openstreetmap\.org/, r => r.fulfill({ body: TILE[r.request().url().includes('light') ? 'light' : 'dark'], contentType: 'image/png', headers: {'access-control-allow-origin': '*'} }));
     await page.route(/photon\.komoot\.io\/api/, r => {
       const q = new URL(r.request().url()).searchParams.get('q').toLowerCase();
       const feats = Object.keys(PLACES).filter(k => q.indexOf(k) >= 0 || k.indexOf(q.slice(0, 4)) >= 0).map(k => { const p = PLACES[k];

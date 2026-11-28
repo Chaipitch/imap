@@ -52,6 +52,9 @@
 
       '<div class="card"><h3>🗺️ Map & Google (optional)</h3>' +
       '<div class="field"><label>Map style</label>' + seg('mapStyle', [['auto', 'Auto (day/night)'], ['light', 'Light'], ['dark', 'Dark']]) + '</div>' +
+      '<div class="small muted" style="margin-bottom:0.5rem">Map tiles: without a key the map uses OpenStreetMap\'s own tiles. For the nicer CARTO dark/light maps, ' +
+      'get a free key at carto.com/basemaps/apikey (free for personal use) <b>without website restrictions</b> and paste it here.</div>' +
+      '<div class="field"><label>CARTO basemap key (optional)</label><input type="password" data-k="cartoKey" value="' + esc(s.cartoKey) + '" placeholder="leave empty to use OpenStreetMap tiles" autocomplete="off"></div>' +
       '<div class="small muted" style="margin-bottom:0.5rem">Free by default: OpenStreetMap search (Photon) and routing (OSRM, no traffic). ' +
       'With a Google Cloud API key (enable <b>Places API (New)</b> and <b>Routes API</b>; billing required) search finds more Thai places and routes use live traffic. ' +
       'The battery prediction is always this app\'s own model.</div>' +
@@ -108,6 +111,7 @@
         if (k === 'capacity' || k === 'dcKw') patch.variant = 'custom';
         DN.save(patch);
         if (k === 'variant' || k === 'capacity' || k === 'dcKw' || k === 'tgToken') render();
+        if (k === 'cartoKey') DN.refreshTiles();
         if (k === 'voiceLang') DN.say && DN.say(v === 'th' ? 'ทดสอบเสียงนำทาง' : 'Voice guidance test');
         if (DN.onSettingsChanged && /capacity|dcKw|variant|reserve|arriveMin|maxCharge|acKw|manualSoc|gKey|gRoute/.test(k)) DN.onSettingsChanged();
       });

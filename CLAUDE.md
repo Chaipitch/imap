@@ -11,7 +11,9 @@ It's for personal use only: it gets sideloaded, it isn't published.
 5. **Phone tracking** through a Telegram bot: trip summaries, low-battery alerts, live location while driving, and /status /where /trips /today /week /month /live /stop.
 6. **Tesla-style launcher**: the map is the home view, with a bottom dock (clock + battery, pinned apps, app drawer, ⌂ = stock BYD launcher).
    The app also registers as an optional HOME activity; the user picks it via the Home button or Android's "Default home app" screen.
-7. **Services**: free OpenStreetMap stack by default (CARTO tiles, Photon search, OSRM routing, Overpass chargers). An optional Google
+7. **Services**: free OpenStreetMap stack by default (Photon search, OSRM routing, Overpass chargers). Map tiles: CARTO basemaps now need a
+   (free, non-commercial) key — Settings `cartoKey`, appended as `?key=`, must have no website restriction (file:// has no Referer);
+   without a key the map uses tile.openstreetmap.org, darkened with a CSS filter in dark mode (`body.osm-tiles`). An optional Google
    API key in Settings switches search to Places API (New) and routing to Routes API (traffic-aware). Falls back to the free services on error.
    The energy/arrival-% model is always our own. A monthly Google call counter (localStorage) falls back to free services at 4,500
    calls per kind (Google's free cap is 5,000/month for Compute Routes Pro and Text Search Pro).

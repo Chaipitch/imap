@@ -290,7 +290,7 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
   DN.DEFAULTS = {
     variant: '50.25', capacity: 50.25, dcKw: 60, reserve: 15, arriveMin: 10, maxCharge: 80, acKw: 0.7, style: 1.0,
     priceHome: 4.5, priceDc: 7.5, chargeAlert: 80, manualSoc: 80,
-    tgToken: '', tgChat: '', tgLive: true, tgTrips: true, tgAlerts: true,
+    tgToken: '', tgChat: '', cartoKey: '', tgLive: true, tgTrips: true, tgAlerts: true,
     mapStyle: 'auto', gKey: '', gSearch: true, gRoute: true, dockApps: [],
     voiceOn: true, voiceLang: 'en', autoDrive: true, sceneStyle: 'auto', carColor: 'blue',
     camOnSignal: true, camLeft: '', camRight: '', sigLeft: '', sigRight: '', sigOn: 1, gearSpec: '', gearMap: ''
@@ -328,14 +328,26 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
   var shownStyle = null;
   DN.setMapStyle = function (style) {
     var light = DN.effectiveStyle(style) === 'light';
-    if (shownStyle === light && tiles) return;
-    shownStyle = light;
+    var key = String(DN.S.cartoKey || '').trim(), sig = light + '|' + key;
+    if (shownStyle === sig && tiles) return;
+    shownStyle = sig;
     document.body.classList.toggle('light', light);
     if (tiles) map.removeLayer(tiles);
-    tiles = L.tileLayer('https://{s}.basemaps.cartocdn.com/' + (light ? 'light_all' : 'dark_all') + '/{z}/{x}/{y}{r}.png', {
-      subdomains: 'abcd', maxZoom: 20, attribution: '© OpenStreetMap © CARTO', crossOrigin: true
-    }).addTo(map);
+    if (key) {
+      // CARTO basemaps need a (free) key; use one without website restrictions (the app has no web address to allow)
+      tiles = L.tileLayer('https://{s}.basemaps.cartocdn.com/' + (light ? 'light_all' : 'dark_all') + '/{z}/{x}/{y}{r}.png?key=' + encodeURIComponent(key), {
+        subdomains: 'abcd', maxZoom: 20, attribution: '© OpenStreetMap © CARTO', crossOrigin: true
+      });
+    } else {
+      // no key: OpenStreetMap's own tiles (light personal use), darkened with a CSS filter at night
+      tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19, attribution: '© OpenStreetMap contributors', crossOrigin: true
+      });
+    }
+    tiles.addTo(map);
+    document.body.classList.toggle('osm-tiles', !key);
   };
+  DN.refreshTiles = function () { shownStyle = null; DN.setMapStyle(DN.S.mapStyle); };
   DN.setMapStyle(DN.S.mapStyle);
   setInterval(function () { DN.setMapStyle(DN.S.mapStyle); }, 60000);   // follows the clock in 'auto'
   map.attributionControl.setPrefix(false);

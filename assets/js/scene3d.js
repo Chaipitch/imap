@@ -144,7 +144,10 @@
     return { lanes: DN.clamp(lanes, 1, 10), oneway: oneway, laneW: lw, width: DN.clamp(lanes, 1, 10) * lw, hw: hw };
   }
 
+  /** One line under the road view saying where the road data stands. */
+  function note(txt) { var n = host.querySelector('.dp-note'); if (n && n.textContent !== txt) n.textContent = txt; }
   function fetchRoads(lat, lng) {
+    if (!Object.keys(ways).length) note('Loading road data…');
     fetchState.busy = true; fetchState.at = Date.now(); fetchState.center = [lat, lng];
     var c = '(around:450,' + lat.toFixed(5) + ',' + lng.toFixed(5) + ')';
     var q = '[out:json][timeout:20];(way' + c + '["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service)(_link)?$"];' +
@@ -168,7 +171,11 @@
       });
       Object.keys(signals).forEach(function (id) { if (DN.hav([signals[id].lat, signals[id].lng], [lat, lng]) > 1.5) { delete signals[id]; changed = true; } });
       if (changed) { findJunctions(); rebuildRoads(); rebuildSignals(); }
-    }, function (e) { fetchState.busy = false; fetchState.failAt = Date.now(); console.warn('road data', e); });
+      note(Object.keys(ways).length ? 'Roads from OpenStreetMap · other traffic not shown' : 'No mapped roads here');
+    }, function (e) {
+      fetchState.busy = false; fetchState.failAt = Date.now(); console.warn('road data', e);
+      note('No road data (offline?) — retrying in 30 s');
+    });
   }
 
   /** All roads to draw: OSM ways, or (until they load / when offline) a plain road along the planned route. */
