@@ -58,7 +58,20 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
     var host = String(url).split('/')[2] || url;
     return fetch(url, opts).then(function (r) {
       clearTimeout(timer);
-      if (!r.ok) return r.text().then(function (t) { throw new Error('HTTP ' + r.status + ' from ' + host + ': ' + t.slice(0, 160)); });
+      if (!r.ok) return r.text().then(function (t) {
+        // Google errors: {"error":{"code","message","status","details":[{"reason":"SERVICE_DISABLED",...}]}} — keep the useful parts
+        var msg = t.slice(0, 160);
+        try {
+          var e = JSON.parse(t).error;
+          if (e) {
+            var reasons = (e.details || []).map(function (d) { return d.reason; }).filter(Boolean);
+            msg = (e.status || '') + (reasons.length ? ' / ' + reasons.join(', ') : '') + ': ' + (e.message || '');
+          }
+        } catch (x) { }
+        var err = new Error('HTTP ' + r.status + ' from ' + host + ': ' + msg);
+        if (/googleapis\.com/.test(host)) { DN.lastGoogleError = { at: Date.now(), host: host, text: t.slice(0, 1500) }; DN.ls.set('lastGoogleError', DN.lastGoogleError); }
+        throw err;
+      });
       return r.json();
     }, function (e) {
       clearTimeout(timer);
@@ -433,7 +446,7 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
         shownProvider = 'google';
       }, function (e) {
         gFail = true;
-        DN.toast('Google map: ' + e.message.slice(0, 120) + ' — using OpenStreetMap', 7000);
+        DN.toast('Google map: ' + e.message.slice(0, 220) + ' — using OpenStreetMap (full reply: Settings → Map & Google)', 9000);
         DN.refreshTiles();
       });
       if (!tiles) { showTiles(osmTiles(), 'osm'); shownProvider = 'osm'; }   // something to look at while the session loads

@@ -65,7 +65,12 @@
       '<div class="small muted">Map now: ' + ({ google: 'Google', carto: 'CARTO', osm: 'OpenStreetMap' }[DN.tileProvider()] || '…') + '. This month: ' +
       (gu.tiles || 0).toLocaleString() + ' map tiles (free 100,000), ' + (gu.search || 0) + ' searches, ' + (gu.route || 0) + ' routes (free 5,000 each), ' +
       (gu.chargers || 0) + ' charger lookups. Each switches back to the free service before the free amount runs out ' +
-      '(tiles 95,000 · searches/routes 4,500 · chargers 900).</div></div>' +
+      '(tiles 95,000 · searches/routes 4,500 · chargers 900).</div>' +
+      (function () {
+        var le = DN.lastGoogleError || DN.ls.get('lastGoogleError', null);
+        return le ? '<h4>Last Google error · ' + esc(new Date(le.at).toLocaleString()) + ' · ' + esc(le.host) + '</h4><pre class="raw">' + esc(le.text) + '</pre>' : '';
+      })() +
+      '<div class="btns"><button class="btn" id="g-retry">Retry Google now</button></div></div>' +
 
       '<div class="card"><h3>🧭 Drive view & voice</h3>' + toggle('autoDrive', 'Switch to drive view when the car moves') + toggle('voiceOn', 'Spoken directions') +
       '<div class="field"><label>Road view style</label>' + seg('sceneStyle', [['auto', 'Match map'], ['light', 'Light'], ['dark', 'Dark']]) + '</div>' +
@@ -176,6 +181,10 @@
         ' · right ' + (ok(o.rightRaw) ? o.rightRaw : '–') + (o.right ? ' <b class="soc-warn">ON</b>' : '') + ' · gear ' + (ok(o.gearRaw) ? o.gearRaw : '–');
     };
     DN.onSignalsChanged(DN.sig || {});
+    $('#g-retry').onclick = function () {
+      DN.ls.set('gTileSess', {}); DN.lastGoogleError = null; DN.ls.set('lastGoogleError', null);
+      DN.refreshTiles(true); DN.toast('Retrying Google…'); setTimeout(render, 4000);
+    };
     $('#home-set').onclick = function () { DN.B.openHomeSettings(); };
     $('#apps-refresh').onclick = function () { if (DN.reloadApps) DN.reloadApps(true); DN.toast('App list reloaded'); };
     $('#diag').onclick = function () {
