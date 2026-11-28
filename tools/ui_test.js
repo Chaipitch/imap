@@ -13,14 +13,14 @@ function fakeRoute(wps) {
   const coords = [], legs = [];
   for (let w = 0; w < wps.length - 1; w++) {
     const a = wps[w], b = wps[w+1], km = hav(a, b) * 1.25, n = Math.max(4, Math.round(km / 0.5));
-    const dist = [], dur = [], maxspeed = []; let prev = null;
+    const dist = [], dur = []; let prev = null;
     for (let i = (w ? 1 : 0); i <= n; i++) {
       const f = i / n, wig = Math.sin(f * Math.PI * 3) * 0.04 * Math.sin(f * Math.PI);
       const p = [a[0] + (b[0]-a[0]) * f + wig, a[1] + (b[1]-a[1]) * f - wig];
       if (w && i === 1) prev = a;
       if (prev) { const d = hav(prev, p) * 1.2 * 1000; dist.push(d);
         const kmDone = f * km, v = (kmDone < 12 || km - kmDone < 8) ? 38 : 92; dur.push(d / 1000 / v * 3600);
-        maxspeed.push(v > 50 ? { speed: 90, unit: 'km/h' } : { speed: 50, unit: 'km/h' }); }
+        }
       coords.push([p[1], p[0]]); prev = p;
     }
     // manoeuvres: a few turns near the start of each leg, then arrive
@@ -35,7 +35,7 @@ function fakeRoute(wps) {
       { maneuver: Object.assign(at(30), { type: 'on ramp', modifier: 'slight left' }), name: names[3], intersections: [{ lanes: [
         { indications: ['slight left'], valid: true }, { indications: ['straight'], valid: false }, { indications: ['straight'], valid: false }] }] },
       { maneuver: Object.assign(at(legPts.length - 1), { type: 'arrive' }), name: '', intersections: [{}] }];
-    legs.push({ annotation: { distance: dist, duration: dur, maxspeed }, steps });
+    legs.push({ annotation: { distance: dist, duration: dur }, steps });
   }
   return { code: 'Ok', routes: [{ geometry: { coordinates: coords }, legs, duration: 1, distance: 1 }] };
 }
@@ -58,6 +58,16 @@ const PLACES = { khon: ['Khon Kaen', 'Mueang Khon Kaen, Khon Kaen', 16.4322, 102
     });
     await page.route(/photon\.komoot\.io\/reverse/, r => r.fulfill({ json: { features: [{ geometry: { coordinates: [100.6, 13.8] }, properties: { name: 'Lat Phrao Road', city: 'Bangkok' } }] }, headers: {'access-control-allow-origin': '*'} }));
     await page.route(/router\.project-osrm\.org/, r => {
+      // reject what the real OSRM server rejects (it answers 400 InvalidQuery for unknown options or values)
+      const qp = new URL(r.request().url()).searchParams, ALLOWED = { overview: /^(simplified|full|false)$/, geometries: /^(polyline|polyline6|geojson)$/,
+        annotations: /^(true|false|(nodes|distance|duration|datasources|weight|speed)(,(nodes|distance|duration|datasources|weight|speed))*)$/,
+        steps: /^(true|false)$/, alternatives: /^(true|false|\d+)$/, continue_straight: /^(default|true|false)$/ };
+      for (const [k, v] of qp) {
+        if (!ALLOWED[k] || !ALLOWED[k].test(v)) {
+          errors.push('OSRM would reject ' + k + '=' + v);
+          return r.fulfill({ status: 400, json: { code: 'InvalidQuery', message: 'Query string malformed (' + k + ')' }, headers: {'access-control-allow-origin': '*'} });
+        }
+      }
       const c = decodeURIComponent(new URL(r.request().url()).pathname.split('/').pop()).split(';').map(s => { const [lng, lat] = s.split(',').map(Number); return [lat, lng]; });
       r.fulfill({ json: fakeRoute(c), headers: {'access-control-allow-origin': '*'} });
     });

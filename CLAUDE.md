@@ -82,7 +82,7 @@ Done (builds; UI tested in headless Chromium with mock data):
     automatic charging stops, SOC-coloured route, add/remove stops, chargers near me, live drive strip, auto re-route
   - `trips.js`: week/month totals, kWh/100km chart, trip list/detail (path, edit battery %, delete), charges
   - `settings.js`: all settings, Telegram, Google key, launcher, diagnostics
-  - `guide.js`: instruction text EN/TH, arrow + lane SVGs, turn card, voice prompts (far/near/now), speed limit (OSRM maxspeed annotation, else Overpass)
+  - `guide.js`: instruction text EN/TH, arrow + lane SVGs, turn card, voice prompts (far/near/now), speed limit (Overpass maxspeed near the car; OSRM has no maxspeed annotation — never send unknown OSRM params, it answers 400)
   - `drive.js`: drive mode, left-pane status, nav card trip section, road name, 2D canvas road view fallback
   - `scene3d.js`: the 3D road view (see 8 above)
   - `media.js`: now-playing card + dock mini player

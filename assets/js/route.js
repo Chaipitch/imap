@@ -126,7 +126,7 @@
   function osrmRoute(wps) {
     var coords = wps.map(function (p) { return p[1].toFixed(6) + ',' + p[0].toFixed(6); }).join(';');
     var url = 'https://router.project-osrm.org/route/v1/driving/' + coords +
-      '?overview=full&geometries=geojson&annotations=distance,duration,maxspeed&steps=true';
+      '?overview=full&geometries=geojson&annotations=distance,duration&steps=true';   // OSRM has no maxspeed annotation (that's Mapbox)
     return DN.fetchJson(url, {}, 25000).then(function (j) {
       if (j.code !== 'Ok' || !j.routes || !j.routes.length) throw new Error('No route found (' + (j.code || '?') + ')');
       var r = j.routes[0];
