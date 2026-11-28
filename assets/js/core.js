@@ -368,7 +368,7 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
     return DN.gKeyOk() && flag !== false && (DN.gUsage()[kind] || 0) < DN.G_LIMITS[kind];
   };
 
-  // ---------------- Google map (Maps JavaScript API, shown inside Leaflet by the GoogleMutant plugin) ----------------
+  // ---------------- Google map (Maps JavaScript API, drawn under the Leaflet map and kept in sync) ----------------
   // Billed per map load (each time the layer is created), not per tile. The Map Tiles API was tried first and
   // answered 403 ACCESS_DENIED for the owner's key, so it isn't used.
   var DARK_STYLE = [
@@ -444,12 +444,42 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
     return L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors', crossOrigin: true });
   }
   function showTiles(layer, filterClass) {
+    hideGoogle();
     if (tiles) map.removeLayer(tiles);
     tiles = layer.addTo(map);
     document.body.classList.toggle('osm-tiles', filterClass === 'osm');
     document.body.classList.toggle('gdark-filter', filterClass === 'gdark');
   }
   DN.tileProvider = function () { return shownProvider; };
+
+  // The real Google map sits under the (transparent) Leaflet map and follows its centre and zoom. Leaflet keeps all
+  // input and draws the route, chargers and car on top. One google.maps.Map is created per app start = one map load.
+  var gmap = null, gmapDiv = null;
+  function syncGoogle(e) {
+    if (!gmap || !document.body.classList.contains('gmap')) return;
+    var c = e && e.center ? e.center : map.getCenter(), z = e && e.zoom != null ? e.zoom : map.getZoom();
+    gmap.setCenter({ lat: c.lat, lng: c.lng });
+    if (gmap.getZoom() !== z) gmap.setZoom(z);
+  }
+  function showGoogle(light) {
+    if (!gmapDiv) {
+      gmapDiv = document.createElement('div'); gmapDiv.id = 'gmap';
+      var m = document.getElementById('map'); m.parentNode.insertBefore(gmapDiv, m);
+    }
+    if (tiles) { map.removeLayer(tiles); tiles = null; }
+    document.body.classList.remove('osm-tiles', 'gdark-filter');
+    document.body.classList.add('gmap');
+    var c = map.getCenter(), styles = light ? LIGHT_STYLE : DARK_STYLE;
+    if (!gmap) {
+      gmap = new google.maps.Map(gmapDiv, { center: { lat: c.lat, lng: c.lng }, zoom: map.getZoom(), disableDefaultUI: true,
+        gestureHandling: 'none', keyboardShortcuts: false, clickableIcons: false, isFractionalZoomEnabled: true, styles: styles,
+        backgroundColor: light ? '#e8eaed' : '#1b1f24' });
+      DN.gCount('maps');
+      map.on('move zoom zoomanim viewreset resize', syncGoogle);
+    } else gmap.setOptions({ styles: styles });
+    syncGoogle();
+  }
+  function hideGoogle() { document.body.classList.remove('gmap'); }
   var shownProvider = '';
   DN.setMapStyle = function (style) {
     var light = DN.effectiveStyle(style) === 'light';
@@ -466,11 +496,7 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
     if (useG) {
       loadGoogleJs().then(function () {
         if (shownStyle !== sig || gFail) return;
-        var layer = L.gridLayer.googleMutant({ type: 'roadmap', styles: light ? LIGHT_STYLE : DARK_STYLE, maxZoom: 21,
-          attribution: 'Map data © Google' });
-        DN.gCount('maps');
-        showTiles(layer, '');
-        shownProvider = 'google';
+        try { showGoogle(light); shownProvider = 'google'; } catch (e) { gFailWith('Google map could not start: ' + e.message); }
       }, function (e) { gFailWith(e.message); });
       if (!tiles) { showTiles(osmTiles(), 'osm'); shownProvider = 'osm'; }   // something to look at while Google loads
       return;

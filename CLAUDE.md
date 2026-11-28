@@ -14,9 +14,10 @@ It's for personal use only: it gets sideloaded, it isn't published.
 7. **Services**: free OpenStreetMap stack by default (Photon search, OSRM routing, Overpass chargers). Map tiles: CARTO basemaps now need a
    (free, non-commercial) key — Settings `cartoKey`, appended as `?key=`, must have no website restriction (file:// has no Referer);
    without a key the map uses tile.openstreetmap.org, darkened with a CSS filter in dark mode (`body.osm-tiles`). The owner has a Google
-   API key and wants Google wherever it exists: **the map** via the **Maps JavaScript API** shown inside Leaflet by
-   `assets/lib/Leaflet.GoogleMutant.js` (v0.13.5 on purpose: newer versions use `??=`, too new for old WebViews; Beerware licence) with
-   our dark/light `styles`, label language from voiceLang (fixed at script load), billed per map load (counted as `maps`, cap 9,000).
+   API key and wants Google wherever it exists: **the map** via the **Maps JavaScript API**: a real `google.maps.Map` in
+   `#gmap` *under* a transparent Leaflet map, synced to Leaflet's centre/zoom on move/zoom/zoomanim (`body.gmap`), gestures off (Leaflet
+   keeps input and draws route/chargers/car). Don't use GoogleMutant (it scrapes Google's tile <img>s and showed a blank map). Our
+   dark/light `styles` via setOptions (no extra load), label language from voiceLang (fixed at script load), billed per map load (counted as `maps`, cap 9,000).
    `gm_authFailure` / load errors fall back to OSM tiles and are shown in Settings (last Google error + "Retry Google now").
    The Map Tiles API was tried first and returned 403 ACCESS_DENIED for the owner's key (likely needs Google allowlisting) — don't go back to it. **search** (Places Text Search), **routes** (Routes API, traffic-aware) and **chargers**
    (Places searchText with searchAlongRouteParameters + evOptions CCS2 / searchNearby; field evChargeOptions gives live availableCount —

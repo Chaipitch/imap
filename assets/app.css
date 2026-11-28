@@ -48,6 +48,10 @@ input:focus, select:focus { border-color: var(--accent); }
 .num { font-variant-numeric: tabular-nums; }
 
 #map { position: absolute; left: 0; top: 0; right: 0; bottom: var(--dock-h); background: var(--bg); }
+/* Google map (Maps JavaScript API) under a transparent Leaflet map */
+#gmap { position: absolute; left: 0; top: 0; right: 0; bottom: var(--dock-h); display: none; }
+body.gmap #gmap { display: block; }
+body.gmap #map, body.gmap .leaflet-container { background: transparent; }
 .leaflet-container { background: var(--bg); font: inherit; }
 .leaflet-control-attribution { font-size: 0.6rem; background: rgba(0,0,0,0.35) !important; color: #aab; }
 .leaflet-control-attribution a { color: #ccd; }
