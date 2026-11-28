@@ -56,12 +56,16 @@
       'get a free key at carto.com/basemaps/apikey (free for personal use) <b>without website restrictions</b> and paste it here.</div>' +
       '<div class="field"><label>CARTO map key (optional — not a Google key)</label><input type="password" data-k="cartoKey" value="' + esc(s.cartoKey) + '" placeholder="leave empty to use OpenStreetMap tiles" autocomplete="off"></div>' +
       '<div class="small muted" style="margin-bottom:0.5rem">Free by default: OpenStreetMap search (Photon) and routing (OSRM, no traffic). ' +
-      'With a Google Cloud API key (enable <b>Places API (New)</b> and <b>Routes API</b>; billing required) search finds more Thai places and routes use live traffic. ' +
+      'With a Google Cloud API key (enable <b>Places API (New)</b>, <b>Routes API</b> and <b>Map Tiles API</b>; billing required) the app uses Google for the map, ' +
+      'search, traffic-aware routes and chargers (with live free/busy where Google has it). The 3D road view and speed limits always come from OpenStreetMap. ' +
       'The battery prediction is always this app\'s own model.</div>' +
       '<div class="field"><label>Google API key (search + routes only — not the map)</label><input type="password" data-k="gKey" value="' + esc(s.gKey) + '" placeholder="AIza…" autocomplete="off"></div>' +
-      toggle('gSearch', 'Use Google for search') + toggle('gRoute', 'Use Google for routes (traffic)') +
-      '<div class="small muted">This month: ' + (gu.search || 0) + ' searches, ' + (gu.route || 0) + ' routes. Google gives 5,000 of each free per month; ' +
-      'the app switches back to the free services at 4,500.</div></div>' +
+      toggle('gTiles', 'Use Google for the map') + toggle('gSearch', 'Use Google for search') + toggle('gRoute', 'Use Google for routes (traffic)') +
+      toggle('gChargers', 'Use Google for chargers (live availability)') +
+      '<div class="small muted">Map now: ' + ({ google: 'Google', carto: 'CARTO', osm: 'OpenStreetMap' }[DN.tileProvider()] || '…') + '. This month: ' +
+      (gu.tiles || 0).toLocaleString() + ' map tiles (free 100,000), ' + (gu.search || 0) + ' searches, ' + (gu.route || 0) + ' routes (free 5,000 each), ' +
+      (gu.chargers || 0) + ' charger lookups. Each switches back to the free service before the free amount runs out ' +
+      '(tiles 95,000 · searches/routes 4,500 · chargers 900).</div></div>' +
 
       '<div class="card"><h3>🧭 Drive view & voice</h3>' + toggle('autoDrive', 'Switch to drive view when the car moves') + toggle('voiceOn', 'Spoken directions') +
       '<div class="field"><label>Road view style</label>' + seg('sceneStyle', [['auto', 'Match map'], ['light', 'Light'], ['dark', 'Dark']]) + '</div>' +
@@ -111,7 +115,7 @@
         if (k === 'capacity' || k === 'dcKw') patch.variant = 'custom';
         DN.save(patch);
         if (k === 'variant' || k === 'capacity' || k === 'dcKw' || k === 'tgToken') render();
-        if (k === 'cartoKey') DN.refreshTiles();
+        if (k === 'cartoKey' || k === 'gKey' || k === 'gTiles') DN.refreshTiles(true);
         if (k === 'voiceLang') DN.say && DN.say(v === 'th' ? 'ทดสอบเสียงนำทาง' : 'Voice guidance test');
         if (DN.onSettingsChanged && /capacity|dcKw|variant|reserve|arriveMin|maxCharge|acKw|manualSoc|gKey|gRoute/.test(k)) DN.onSettingsChanged();
       });
@@ -122,7 +126,7 @@
           var k = g.getAttribute('data-seg'), v = b.getAttribute('data-v'), patch = {};
           patch[k] = k === 'style' ? parseFloat(v) : v;
           DN.save(patch);
-          if (k === 'mapStyle') DN.setMapStyle(v);
+          if (k === 'mapStyle' || k === 'voiceLang') DN.setMapStyle(DN.S.mapStyle);   // Google map labels follow the voice language
           if (k === 'style' && DN.onSettingsChanged) DN.onSettingsChanged();
           if (k === 'voiceLang' && DN.say) DN.say(v === 'th' ? 'ทดสอบเสียงนำทาง' : 'Voice guidance test');
           render();

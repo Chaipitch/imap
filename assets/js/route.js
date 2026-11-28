@@ -93,20 +93,9 @@
   // =====================================================================
   // Providers
   // =====================================================================
-  /** Monthly Google call counter: above GLIMIT calls of a kind, fall back to the free services. */
-  var GLIMIT = 4500;
-  function gMonth() { var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1); }
-  DN.gUsage = function () {
-    var u = DN.ls.get('gUsage', {});
-    if (u.month !== gMonth()) u = { month: gMonth(), search: 0, route: 0 };
-    return u;
-  };
-  function gCount(kind) { var u = DN.gUsage(); u[kind] = (u[kind] || 0) + 1; DN.ls.set('gUsage', u); }
-  function useGoogle(kind) {
-    var s = S();
-    if (!(s.gKey && s.gKey.length > 20 && (kind === 'search' ? s.gSearch : s.gRoute))) return false;
-    return (DN.gUsage()[kind] || 0) < GLIMIT;
-  }
+  // Google usage counting and the monthly caps live in core.js (DN.gCount / DN.useGoogle)
+  function gCount(kind) { DN.gCount(kind); }
+  function useGoogle(kind) { return DN.useGoogle(kind); }
 
   function decodePolyline(str) {
     var i = 0, lat = 0, lng = 0, out = [];
@@ -409,6 +398,70 @@
       return (j.elements || []).map(parseCharger).filter(function (c) { if (!c || seen[c.id]) return false; seen[c.id] = 1; return true; });
     });
   }
+  // ---------------- Google EV chargers (Places API (New): live connector availability where Google has it) ----------------
+  var GCONN = { EV_CONNECTOR_TYPE_CCS_COMBO_2: 'CCS2', EV_CONNECTOR_TYPE_CCS_COMBO_1: 'CCS1', EV_CONNECTOR_TYPE_CHADEMO: 'CHAdeMO',
+    EV_CONNECTOR_TYPE_TYPE_2: 'Type 2', EV_CONNECTOR_TYPE_J1772: 'J1772', EV_CONNECTOR_TYPE_GB_T: 'GB/T', EV_CONNECTOR_TYPE_TESLA: 'Tesla',
+    EV_CONNECTOR_TYPE_UNSPECIFIED_WALL_OUTLET: 'Wall outlet', EV_CONNECTOR_TYPE_OTHER: 'Other' };
+  var GFIELDS = 'places.id,places.displayName,places.location,places.formattedAddress,places.evChargeOptions,places.businessStatus';
+  function encodePolyline(pts) {
+    var out = '', pLat = 0, pLng = 0;
+    function enc(v) { v = v < 0 ? ~(v << 1) : (v << 1); var s2 = ''; while (v >= 0x20) { s2 += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; } return s2 + String.fromCharCode(v + 63); }
+    pts.forEach(function (p) {
+      var la = Math.round(p[0] * 1e5), ln = Math.round(p[1] * 1e5);
+      out += enc(la - pLat) + enc(ln - pLng); pLat = la; pLng = ln;
+    });
+    return out;
+  }
+  DN.encodePolyline = encodePolyline;
+  function gCharger(p) {
+    var ev = p.evChargeOptions || {}, ag = ev.connectorAggregation || [];
+    var ccs = ag.filter(function (a) { return a.type === 'EV_CONNECTOR_TYPE_CCS_COMBO_2'; });
+    var pool = ccs.length ? ccs : ag;
+    var kw = pool.reduce(function (m, a) { return Math.max(m, a.maxChargeRateKw || 0); }, 0);
+    var hasAvail = ccs.some(function (a) { return a.availableCount != null; });
+    return { id: 'g' + p.id, lat: p.location.latitude, lng: p.location.longitude, dc: ccs.length > 0 || kw >= 30, kw: kw || 7, kwKnown: kw > 0,
+      sockets: ag.map(function (a) { return (GCONN[a.type] || 'Other') + (a.count ? ' ×' + a.count : ''); }).join(' · ') || 'sockets unknown',
+      name: (p.displayName && p.displayName.text) || 'Charging station', operator: String(p.formattedAddress || '').split(',')[0],
+      capacity: ev.connectorCount || '', hours: p.businessStatus && p.businessStatus !== 'OPERATIONAL' ? p.businessStatus.toLowerCase().replace(/_/g, ' ') : '',
+      avail: hasAvail ? ccs.reduce(function (n, a) { return n + (a.availableCount || 0); }, 0) : null,
+      total: ccs.reduce(function (n, a) { return n + (a.count || 0); }, 0), src: 'Google' };
+  }
+  function gPost(path, body) {
+    gCount('chargers');
+    return DN.fetchJson('https://places.googleapis.com/v1/places:' + path, { method: 'POST', body: JSON.stringify(body),
+      headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': S().gKey, 'X-Goog-FieldMask': GFIELDS } }, 20000)
+      .then(function (j) { return (j.places || []).filter(function (p) { return p.location; }).map(gCharger); });
+  }
+  function googleChargersAlong(P) {
+    return gPost('searchText', { textQuery: 'EV charging station', includedType: 'electric_vehicle_charging_station', pageSize: 20,
+      evOptions: { connectorTypes: ['EV_CONNECTOR_TYPE_CCS_COMBO_2'] },
+      searchAlongRouteParameters: { polyline: { encodedPolyline: encodePolyline(samplePts(P, 1)) } } });
+  }
+  function googleChargersNear(c) {
+    return gPost('searchNearby', { includedTypes: ['electric_vehicle_charging_station'], maxResultCount: 20,
+      locationRestriction: { circle: { center: { latitude: c[0], longitude: c[1] }, radius: 15000 } } });
+  }
+  /** Google first (it has live availability); OpenStreetMap fills in what Google didn't return. */
+  function merged(gp, op) {
+    var gErr = null, oErr = null;
+    return Promise.all([gp.catch(function (e) { gErr = e; return []; }), op.catch(function (e) { oErr = e; return []; })]).then(function (r) {
+      if (gErr) DN.toast('Google chargers: ' + gErr.message.slice(0, 100) + ' — using OpenStreetMap', 6000);
+      if (!r[0].length && !r[1].length && (gErr || oErr)) throw (oErr || gErr);
+      var out = r[0].slice();
+      r[1].forEach(function (o) { if (!out.some(function (g) { return DN.hav([g.lat, g.lng], [o.lat, o.lng]) < 0.12; })) out.push(o); });
+      return out;
+    });
+  }
+  function chargersOnRoute(P) {
+    return merged(useGoogle('chargers') ? googleChargersAlong(P) : Promise.resolve([]), chargersAround(samplePts(P, 3), 1500));
+  }
+  function chargersNear(c) {
+    return merged(useGoogle('chargers') ? googleChargersNear(c) : Promise.resolve([]), chargersAround([c], 15000));
+  }
+  function availTxt(c) {
+    return c.avail != null && c.total ? (c.avail ? '🟢 ' : '🔴 ') + c.avail + ' of ' + c.total + ' CCS2 free now' : '';
+  }
+
   /** Route points every ~3 km. */
   function samplePts(P, everyKm) {
     var out = [P.pts[0]], last = 0;
@@ -519,7 +572,7 @@
       var arr = soc - P.totKwh / S().capacity * 100;
       if (arr >= S().reserve) return { P: P, stops: [] };
       $('#plan').innerHTML = '<div class="card"><span class="spinner"></span>Arrival ≈ ' + Math.round(arr) + '% — finding chargers on the route…</div>';
-      return chargersAround(samplePts(P, 3), 1500).then(function (list) {
+      return chargersOnRoute(P).then(function (list) {
         routeChargers = snap(P, list);
         var pick = chooseStops(P, routeChargers, soc);
         warn = pick.warn;
@@ -594,6 +647,8 @@
     el.innerHTML = '<b>' + esc(c.name) + '</b><div class="muted small">' + esc([c.operator, c.hours].filter(Boolean).join(' · ')) + '</div>' +
       '<div style="margin-top:0.4rem">' + (c.dc ? '⚡ DC ' : 'AC ') + (c.kwKnown ? Math.round(c.kw) + ' kW' : 'power unknown') +
       ' · ' + esc(c.sockets) + (c.capacity ? ' · ' + esc(c.capacity) + ' bays' : '') + '</div>' +
+      (availTxt(c) ? '<div>' + availTxt(c) + '</div>' : '') +
+      '<div class="muted small">Source: ' + (c.src || 'OpenStreetMap') + '</div>' +
       '<div class="muted small">' + [dist, ok(c.off) && DN.plan ? fmt(c.off, 1) + ' km off route' : ''].filter(Boolean).join(' · ') + '</div>' +
       (isStop && ok(c.arrive) ? '<div style="margin-top:0.3rem">Arrive ' + Math.round(c.arrive) + '% → charge to ' + c.target + '% · ~' + Math.round(c.min) + ' min</div>' : '') +
       '<div class="btns">' + (DN.dest ? '<button class="btn primary" data-a="stop">' + (isStop ? 'Remove stop' : 'Add as stop') + '</button>' : '') +
@@ -667,7 +722,7 @@
         pl.stops.map(function (s, i) {
           return '<div class="stop" data-i="' + i + '"><div class="bolt' + (s.dc ? '' : ' ac') + '">' + (i + 1) + '</div><div class="grow">' +
             '<div><b>' + esc(s.name) + '</b></div><div class="small muted">km ' + fmt(s.km, 0) + ' · ' + (s.dc ? 'DC ' : 'AC ') +
-            (s.kwKnown ? Math.round(s.kw) + ' kW' : '? kW') + ' · ' + esc(s.sockets) + '</div>' +
+            (s.kwKnown ? Math.round(s.kw) + ' kW' : '? kW') + ' · ' + esc(s.sockets) + (availTxt(s) ? ' · ' + availTxt(s) : '') + '</div>' +
             '<div>Arrive <b class="' + DN.socClass(s.arrive) + '">' + Math.round(s.arrive) + '%</b> → charge to <b>' + s.target + '%</b> · ~' +
             Math.round(s.min) + ' min · ≈ ฿' + fmt(s.cost, 0) + '</div></div></div>';
         }).join('') +
@@ -681,7 +736,7 @@
     $('#p-chg').onclick = function () {
       if (routeChargers) { map.fitBounds(L.latLngBounds(P.pts), DN.fitOpts()); return; }
       this.innerHTML = '<span class="spinner"></span>Loading';
-      chargersAround(samplePts(P, 3), 1500).then(function (list) {
+      chargersOnRoute(P).then(function (list) {
         routeChargers = snap(P, list); draw(false); renderPlan();
         DN.toast(list.length + ' chargers within 1.5 km of the route');
       }, function (e) { DN.toast('Could not load chargers: ' + e.message); renderPlan(); });
@@ -773,7 +828,7 @@
     btn.classList.add('on'); nearOn = true;
     DN.showTab('route');
     $('#nearby').innerHTML = '<div class="card"><span class="spinner"></span>Looking for chargers within 15 km…</div>';
-    chargersAround([c], 15000).then(function (list) {
+    chargersNear(c).then(function (list) {
       if (!nearOn) return;
       list.forEach(function (x) { x.d = DN.hav(c, [x.lat, x.lng]); });
       list.sort(function (a, b) { return (b.dc - a.dc) || a.d - b.d; });
@@ -783,7 +838,8 @@
       $('#nearby').innerHTML = '<div class="card"><div class="row between"><h3>Chargers near me</h3><span class="small muted">' + list.length + ' found · DC first</span></div>' +
         (top.length ? top.map(function (x, i) {
           return '<div class="item" data-i="' + i + '"><div class="ic">' + (x.dc ? '⚡' : '🔌') + '</div><div class="grow"><div class="t1">' + esc(x.name) + '</div>' +
-            '<div class="t2">' + fmt(x.d, 1) + ' km · ' + (x.dc ? 'DC ' : 'AC ') + (x.kwKnown ? Math.round(x.kw) + ' kW' : '') + ' · ' + esc(x.sockets) + '</div></div></div>';
+            '<div class="t2">' + fmt(x.d, 1) + ' km · ' + (x.dc ? 'DC ' : 'AC ') + (x.kwKnown ? Math.round(x.kw) + ' kW' : '') + ' · ' + esc(x.sockets) +
+            (availTxt(x) ? ' · ' + availTxt(x) : '') + '</div></div></div>';
         }).join('') : '<div class="muted">None in OpenStreetMap within 15 km.</div>') + '</div>';
       DN.$$('#nearby .item').forEach(function (row) {
         row.onclick = function () { var x = top[+row.getAttribute('data-i')]; DN.follow(false); map.setView([x.lat, x.lng], 16); };

@@ -297,7 +297,7 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
     variant: '50.25', capacity: 50.25, dcKw: 60, reserve: 15, arriveMin: 10, maxCharge: 80, acKw: 0.7, style: 1.0,
     priceHome: 4.5, priceDc: 7.5, chargeAlert: 80, manualSoc: 80,
     tgToken: '', tgChat: '', cartoKey: '', tgLive: true, tgTrips: true, tgAlerts: true,
-    mapStyle: 'auto', gKey: '', gSearch: true, gRoute: true, dockApps: [],
+    mapStyle: 'auto', gKey: '', gSearch: true, gRoute: true, gTiles: true, gChargers: true, dockApps: [],
     voiceOn: true, voiceLang: 'en', autoDrive: true, sceneStyle: 'auto', carColor: 'blue',
     camOnSignal: true, camLeft: '', camRight: '', sigLeft: '', sigRight: '', sigOn: 1, gearSpec: '', gearMap: ''
   };
@@ -332,33 +332,121 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
     return m >= 360 && m < 1110 ? 'light' : 'dark';
   };
   var shownStyle = null;
+  // ---------------- Google usage counter (shared by map tiles, search, routes, chargers) ----------------
+  // Monthly caps a bit under Google's free amounts; above them the app switches to the free services.
+  DN.G_LIMITS = { search: 4500, route: 4500, chargers: 900, tiles: 95000 };
+  function gMonth() { var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1); }
+  var gMem = null;
+  DN.gUsage = function () {
+    if (!gMem) gMem = DN.ls.get('gUsage', {});
+    if (gMem.month !== gMonth()) gMem = { month: gMonth(), search: 0, route: 0, chargers: 0, tiles: 0 };
+    return gMem;
+  };
+  var gDirty = false;
+  DN.gCount = function (kind, n) {
+    var u = DN.gUsage(); u[kind] = (u[kind] || 0) + (n || 1);
+    if (kind === 'tiles') gDirty = true; else DN.ls.set('gUsage', u);   // tiles are counted often: saved every 10 s
+  };
+  setInterval(function () { if (gDirty) { gDirty = false; DN.ls.set('gUsage', DN.gUsage()); } }, 10000);
+  DN.gKeyOk = function () { var k = String(DN.S.gKey || ''); return k.length > 20; };
+  /** kind: search | route | chargers | tiles — Google enabled for it and under this month's cap? */
+  DN.useGoogle = function (kind) {
+    var s = DN.S, flag = { search: s.gSearch, route: s.gRoute, chargers: s.gChargers, tiles: s.gTiles }[kind];
+    return DN.gKeyOk() && flag !== false && (DN.gUsage()[kind] || 0) < DN.G_LIMITS[kind];
+  };
+
+  // ---------------- Google map tiles (Map Tiles API: a session token, then 2D roadmap tiles) ----------------
+  var DARK_STYLE = [
+    { elementType: 'geometry', stylers: [{ color: '#1b1f24' }] },
+    { elementType: 'labels.text.fill', stylers: [{ color: '#8f9aa6' }] },
+    { elementType: 'labels.text.stroke', stylers: [{ color: '#1b1f24' }] },
+    { featureType: 'poi', stylers: [{ visibility: 'off' }] },
+    { featureType: 'poi.park', elementType: 'geometry', stylers: [{ visibility: 'on' }, { color: '#1e2923' }] },
+    { featureType: 'road', elementType: 'geometry.fill', stylers: [{ color: '#2e353e' }] },
+    { featureType: 'road', elementType: 'geometry.stroke', stylers: [{ color: '#1f242a' }] },
+    { featureType: 'road.highway', elementType: 'geometry.fill', stylers: [{ color: '#3c4652' }] },
+    { featureType: 'road.highway', elementType: 'labels.text.fill', stylers: [{ color: '#b6bfc9' }] },
+    { featureType: 'transit', stylers: [{ visibility: 'off' }] },
+    { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#0f1b25' }] },
+    { featureType: 'administrative', elementType: 'geometry', stylers: [{ color: '#2b3139' }] }
+  ];
+  var LIGHT_STYLE = [
+    { featureType: 'poi.business', stylers: [{ visibility: 'off' }] },
+    { featureType: 'transit', elementType: 'labels.icon', stylers: [{ visibility: 'off' }] }
+  ];
+  var gFail = false;
+  function gSession(light) {
+    var lang = DN.S.voiceLang === 'th' ? 'th-TH' : 'en-US', id = (light ? 'l' : 'd') + '|' + lang + '|' + String(DN.S.gKey).slice(-6);
+    var cache = DN.ls.get('gTileSess', {});
+    if (cache[id] && cache[id].expiry * 1000 > Date.now() + 3600e3) return Promise.resolve(cache[id]);
+    function ask(styles) {
+      var body = { mapType: 'roadmap', language: lang, region: 'TH' };
+      if (styles) body.styles = styles;
+      return DN.fetchJson('https://tile.googleapis.com/v1/createSession?key=' + encodeURIComponent(DN.S.gKey), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, 15000);
+    }
+    return ask(light ? LIGHT_STYLE : DARK_STYLE).catch(function (e) {
+      if (/HTTP 400/.test(e.message)) return ask(null).then(function (r) { r.unstyled = true; return r; });   // styles refused: plain map
+      throw e;
+    }).then(function (r) {
+      var c = DN.ls.get('gTileSess', {});
+      c[id] = { session: r.session, expiry: Number(r.expiry) || (Date.now() / 1000 + 86400), tileWidth: r.tileWidth || 256, unstyled: !!r.unstyled };
+      DN.ls.set('gTileSess', c);
+      return c[id];
+    });
+  }
+  function osmTiles() {
+    // OpenStreetMap's own tiles (light personal use), darkened with a CSS filter at night
+    return L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors', crossOrigin: true });
+  }
+  function showTiles(layer, filterClass) {
+    if (tiles) map.removeLayer(tiles);
+    tiles = layer.addTo(map);
+    document.body.classList.toggle('osm-tiles', filterClass === 'osm');
+    document.body.classList.toggle('gdark-filter', filterClass === 'gdark');
+  }
+  DN.tileProvider = function () { return shownProvider; };
+  var shownProvider = '';
   DN.setMapStyle = function (style) {
     var light = DN.effectiveStyle(style) === 'light';
     var key = String(DN.S.cartoKey || '').trim();
     if (/^AIza/.test(key)) {   // a Google key pasted into the CARTO field: it can't load CARTO tiles
       key = '';
-      if (!DN._warnedCarto) { DN._warnedCarto = true; setTimeout(function () { DN.toast('The CARTO map key field holds a Google key — using OpenStreetMap tiles. Put Google keys in "Google API key".', 7000); }, 1500); }
+      if (!DN._warnedCarto) { DN._warnedCarto = true; setTimeout(function () { DN.toast('The CARTO map key field holds a Google key — not needed there. Put Google keys in "Google API key".', 7000); }, 1500); }
     }
-    var sig = light + '|' + key;
+    var useG = !gFail && DN.useGoogle('tiles');
+    var sig = light + '|' + key + '|' + useG + '|' + DN.S.voiceLang;
     if (shownStyle === sig && tiles) return;
     shownStyle = sig;
     document.body.classList.toggle('light', light);
-    if (tiles) map.removeLayer(tiles);
+    if (useG) {
+      gSession(light).then(function (ss) {
+        if (shownStyle !== sig) return;
+        var layer = L.tileLayer('https://tile.googleapis.com/v1/2dtiles/{z}/{x}/{y}?session=' + encodeURIComponent(ss.session) +
+          '&key=' + encodeURIComponent(DN.S.gKey), { maxZoom: 22, tileSize: ss.tileWidth || 256, attribution: 'Map data © Google', crossOrigin: true });
+        var ok = 0, bad = 0;
+        layer.on('tileload', function () { ok++; DN.gCount('tiles'); });
+        layer.on('tileerror', function () {
+          if (++bad >= 6 && !ok) { gFail = true; DN.toast('Google map tiles failed — is "Map Tiles API" enabled for your key? Using OpenStreetMap.', 7000); DN.refreshTiles(); }
+        });
+        showTiles(layer, !light && ss.unstyled ? 'gdark' : '');
+        shownProvider = 'google';
+      }, function (e) {
+        gFail = true;
+        DN.toast('Google map: ' + e.message.slice(0, 120) + ' — using OpenStreetMap', 7000);
+        DN.refreshTiles();
+      });
+      if (!tiles) { showTiles(osmTiles(), 'osm'); shownProvider = 'osm'; }   // something to look at while the session loads
+      return;
+    }
     if (key) {
       // CARTO basemaps need a (free) key; use one without website restrictions (the app has no web address to allow)
-      tiles = L.tileLayer('https://{s}.basemaps.cartocdn.com/' + (light ? 'light_all' : 'dark_all') + '/{z}/{x}/{y}{r}.png?key=' + encodeURIComponent(key), {
-        subdomains: 'abcd', maxZoom: 20, attribution: '© OpenStreetMap © CARTO', crossOrigin: true
-      });
-    } else {
-      // no key: OpenStreetMap's own tiles (light personal use), darkened with a CSS filter at night
-      tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19, attribution: '© OpenStreetMap contributors', crossOrigin: true
-      });
-    }
-    tiles.addTo(map);
-    document.body.classList.toggle('osm-tiles', !key);
+      showTiles(L.tileLayer('https://{s}.basemaps.cartocdn.com/' + (light ? 'light_all' : 'dark_all') + '/{z}/{x}/{y}{r}.png?key=' + encodeURIComponent(key), {
+        subdomains: 'abcd', maxZoom: 20, attribution: '© OpenStreetMap © CARTO', crossOrigin: true }), '');
+      shownProvider = 'carto';
+    } else { showTiles(osmTiles(), 'osm'); shownProvider = 'osm'; }
   };
-  DN.refreshTiles = function () { shownStyle = null; DN.setMapStyle(DN.S.mapStyle); };
+  DN.refreshTiles = function (retryGoogle) { if (retryGoogle) gFail = false; shownStyle = null; DN.setMapStyle(DN.S.mapStyle); };
   DN.setMapStyle(DN.S.mapStyle);
   setInterval(function () { DN.setMapStyle(DN.S.mapStyle); }, 60000);   // follows the clock in 'auto'
   map.attributionControl.setPrefix(false);
