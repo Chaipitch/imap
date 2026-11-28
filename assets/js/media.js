@@ -2,7 +2,7 @@
 'use strict';
 (function () {
   var $ = DN.$, esc = DN.esc;
-  var cur = {}, got = 0;
+  var cur = {}, got = 0, lastPlaying = 0;
 
   function mmss(ms) { if (!(ms > 0)) return '0:00'; var s = Math.floor(ms / 1000), m = Math.floor(s / 60); s %= 60; return m + ':' + (s < 10 ? '0' : '') + s; }
   function art(m, cls) { return m.art ? '<img class="' + cls + '" src="' + m.art + '" alt="">' : '<div class="' + cls + ' noart">♪</div>'; }
@@ -13,12 +13,15 @@
     if (m.playing) pos += Date.now() - got;
     var pct = m.dur > 0 ? Math.min(100, pos / m.dur * 100) : 0;
     var html, mini;
+    // the drive-view overlay only appears while music plays (and for 2 minutes after a pause)
+    if (m.playing) lastPlaying = Date.now();
+    var showOverlay = !!m.title && (m.playing || Date.now() - lastPlaying < 120000);
+    np.classList.toggle('hidden', !showOverlay);
     if (m.access === false) {
-      html = '<div class="row"><div class="np-art noart">♪</div><div class="grow"><b>See what\'s playing</b><div class="small muted">Allow "Notification access" for Dolphin Nav once, to show the song and control Spotify, JOOX, YouTube Music…</div></div></div>' +
-        '<div class="btns"><button class="btn primary" data-m="access">Allow access</button></div>';
-      mini = '<button class="dk-np-btn" data-m="access" title="Allow music info">♪</button>';
+      html = '';
+      mini = '<button class="dk-np-btn" data-m="access" title="Allow music info (Notification access)">♪</button>';
     } else if (!m.title) {
-      html = '<div class="row"><div class="np-art noart">♪</div><div class="grow"><b>Nothing playing</b><div class="small muted">Start music in any app — it shows up here.</div></div></div>';
+      html = '';
       mini = '';
     } else {
       html = '<div class="row">' + art(m, 'np-art') + '<div class="grow np-text"><div class="np-title">' + esc(m.title) + '</div>' +

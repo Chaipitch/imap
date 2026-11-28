@@ -227,46 +227,59 @@ pre.raw { font-size: 0.7rem; white-space: pre-wrap; word-break: break-all; backg
 .app-tile .pinb.on { color: var(--warn); }
 
 /* ---------- drive screen ---------- */
-#drivepane { position: absolute; left: 0.8rem; top: 0.8rem; bottom: calc(var(--dock-h) + 0.8rem); width: var(--panel-w); z-index: 1000;
-  display: none; flex-direction: column; background: var(--panel); border-radius: var(--r); box-shadow: var(--shadow); overflow: hidden; }
+:root { --pane-w: 30vw; --pane-bg: #12171d; }
+body.light { --pane-bg: #f3f4f6; }
+#drivepane { position: absolute; left: 0; top: 0; bottom: var(--dock-h); width: var(--pane-w); z-index: 1000; display: none;
+  flex-direction: column; background: var(--pane-bg); border-right: 1px solid var(--line); overflow: hidden; }
 body.drive #drivepane { display: flex; }
 body.drive #panel, body.drive #reopen, body.drive #hud { display: none !important; }
-.dp-status { display: flex; align-items: center; padding: 0.5rem 0.9rem; flex: none; }
-.dp-status > * + * { margin-left: 0.9rem; }
-.gears span { font-weight: 700; color: var(--muted); margin-right: 0.35rem; font-size: 1.1rem; }
-.gears span.on { color: var(--text); }
-.dp-speed b { font-size: 2.6rem; font-weight: 800; line-height: 1; }
-.dp-speed span { font-size: 0.8rem; color: var(--muted); margin-left: 0.25rem; }
-.limit { width: 3.2rem; height: 3.2rem; border-radius: 50%; background: #fff; border: 0.38rem solid #e0242f; color: #111;
-  display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 1.15rem; flex: none; }
+body.drive .dk-np { display: none !important; }
+.dp-top { position: relative; flex: none; padding: 0.6rem 1rem 0.3rem; }
+.dp-exit { position: absolute; left: 0.5rem; top: 0.5rem; width: 2.4rem; height: 2.4rem; border-radius: 50%; color: var(--muted); font-size: 1rem; }
+.dp-speed { text-align: center; line-height: 1; }
+.dp-speed b { display: block; font-size: 4.4rem; font-weight: 600; letter-spacing: -0.02em; }
+.dp-speed span { font-size: 0.8rem; color: var(--muted); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+.dp-row { display: flex; align-items: center; margin-top: 0.2rem; min-height: 2.8rem; }
+.gears span { font-weight: 700; color: var(--muted); margin-right: 0.45rem; font-size: 1rem; opacity: 0.6; }
+.gears span.on { color: var(--text); opacity: 1; }
+.limit { width: 2.8rem; height: 2.8rem; border-radius: 50%; background: #fff; border: 0.32rem solid #e0242f; color: #111;
+  display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 1rem; flex: none; margin-right: 0.8rem; }
 .limit.over { animation: pulse 0.9s ease-in-out infinite; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 0.45rem rgba(224, 36, 47, 0.35); } }
-.dp-batt { text-align: right; }
-.dp-batt b { font-size: 1.6rem; }
-.dp-exit { width: 2.8rem; height: 2.8rem; border-radius: 50%; background: var(--card2); flex: none; }
+.dp-batt { display: flex; align-items: center; font-weight: 600; }
+.dp-batt #dp-range { color: var(--muted); font-size: 0.85rem; margin-right: 0.5rem; }
+.dp-bat { width: 2.4rem; height: 1rem; border: 2px solid var(--muted); border-radius: 0.25rem; padding: 1px; margin-right: 0.4rem; position: relative; }
+.dp-bat i { display: block; height: 100%; border-radius: 0.1rem; background: var(--good); }
+.dp-batt b { font-size: 1.15rem; }
+.dp-batt .pc { font-size: 0.8rem; color: var(--muted); }
 .dp-road { position: relative; flex: 1; min-height: 6rem; }
 .dp-road canvas { position: absolute; left: 0; top: 0; display: block; }
-.dp-note { position: absolute; left: 0; right: 0; bottom: 0.3rem; text-align: center; font-size: 0.62rem; color: var(--muted); }
-.np { margin: 0.6rem; flex: none; }
-.np-art { width: 4.4rem; height: 4.4rem; border-radius: 0.6rem; object-fit: cover; flex: none; }
+.dp-note { position: absolute; left: 0; right: 0; bottom: 0.25rem; text-align: center; font-size: 0.6rem; color: var(--muted); opacity: 0.8; }
+
+/* music overlay: bottom of the left pane, only while a track is playing (or just paused) */
+.np { position: absolute; left: 0.6rem; right: 0.6rem; bottom: 0.6rem; z-index: 2; background: var(--panel); border-radius: var(--r);
+  box-shadow: var(--shadow); padding: 0.65rem 0.75rem; }
+.np-art { width: 3.8rem; height: 3.8rem; border-radius: 0.55rem; object-fit: cover; flex: none; }
 .noart { background: var(--card2); display: flex; align-items: center; justify-content: center; font-size: 1.6rem; color: var(--muted); }
 .np-text { min-width: 0; }
 .np-title { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .np-artist { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.np-bar { height: 0.3rem; background: var(--card2); border-radius: 0.2rem; margin: 0.45rem 0 0.2rem; overflow: hidden; }
+.np-bar { height: 0.25rem; background: var(--card2); border-radius: 0.2rem; margin: 0.4rem 0 0.15rem; overflow: hidden; }
 .np-bar i { display: block; height: 100%; background: var(--text); }
-.np-ctl { display: flex; justify-content: center; margin-top: 0.4rem; }
-.np-ctl button { width: 3.4rem; height: 3rem; font-size: 1.4rem; border-radius: 0.6rem; }
+.np-ctl { display: flex; justify-content: center; margin-top: 0.3rem; }
+.np-ctl button { width: 3.2rem; height: 2.7rem; font-size: 1.3rem; border-radius: 0.6rem; }
 .np-ctl button.big { background: var(--card2); margin: 0 0.8rem; }
 
-#turncard { position: absolute; z-index: 1000; left: calc(var(--panel-w) + 1.6rem); top: 0.8rem; width: 24rem; background: var(--panel);
-  border-radius: var(--r); box-shadow: var(--shadow); padding: 0.7rem 0.9rem; }
-body:not(.drive) #turncard { display: none; }
+/* one navigation card over the map */
+#navcard { position: absolute; z-index: 1000; left: calc(var(--pane-w) + 1rem); top: 0.9rem; width: 25rem; background: var(--panel);
+  border-radius: var(--r); box-shadow: var(--shadow); overflow: hidden; }
+body:not(.drive) #navcard { display: none; }
+#turncard { padding: 0.75rem 0.9rem 0.6rem; border-bottom: 1px solid var(--line); }
 .tc-main { display: flex; align-items: center; }
-.tc-arrow { width: 4.2rem; flex: none; display: flex; justify-content: center; margin-right: 0.6rem; }
-.tc-arrow svg { width: 4rem; height: 4rem; }
-.tc-dist { font-size: 2rem; font-weight: 800; line-height: 1.05; }
-.tc-name { font-size: 1.1rem; font-weight: 600; }
+.tc-arrow { width: 4rem; flex: none; display: flex; justify-content: center; margin-right: 0.6rem; color: var(--accent); }
+.tc-arrow svg { width: 3.8rem; height: 3.8rem; }
+.tc-dist { font-size: 1.8rem; font-weight: 800; line-height: 1.05; }
+.tc-name { font-size: 1.05rem; font-weight: 600; }
 .tc-sub { font-size: 0.8rem; color: var(--muted); }
 .tc-lanes { display: flex; justify-content: center; margin-top: 0.5rem; padding-top: 0.45rem; border-top: 1px solid var(--line); }
 .lane { width: 2.3rem; display: flex; justify-content: center; opacity: 0.5; }
@@ -276,14 +289,24 @@ body:not(.drive) #turncard { display: none; }
 .tc-then { display: flex; align-items: center; margin-top: 0.45rem; padding-top: 0.45rem; border-top: 1px solid var(--line); font-size: 0.9rem; }
 .tc-then > * + * { margin-left: 0.5rem; }
 .tc-then svg { width: 1.5rem; height: 1.5rem; }
-#tripcard { position: absolute; z-index: 1000; left: calc(var(--panel-w) + 1.6rem); bottom: calc(var(--dock-h) + 0.8rem); width: 24rem;
-  background: var(--panel); border-radius: var(--r); box-shadow: var(--shadow); padding: 0.7rem 0.9rem; }
-.trc-eta { font-size: 1.9rem; font-weight: 800; line-height: 1; }
-.trc-k { text-align: right; margin-left: 1rem; }
-.trc-k b { display: block; font-size: 1.25rem; }
-.trc-k span { font-size: 0.72rem; color: var(--muted); }
-.trc-dest { margin-top: 0.45rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#tripcard .btns .btn { padding: 0.5rem 0.6rem; min-height: 2.6rem; }
+#tripcard { padding: 0.6rem 0.9rem 0.75rem; }
+.trc-row { display: grid; grid-template-columns: repeat(4, 1fr); text-align: center; }
+.trc-row div + div { border-left: 1px solid var(--line); }
+.trc-row b { display: block; font-size: 1.1rem; }
+.trc-row span { font-size: 0.7rem; color: var(--muted); }
+.trc-dest { margin-top: 0.45rem; font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+#tripcard .btns { margin-top: 0.5rem; }
+#tripcard .btns .btn { padding: 0.45rem 0.5rem; min-height: 2.6rem; font-size: 0.9rem; }
+.where { display: flex; align-items: center; width: 100%; min-height: 3rem; font-size: 1.05rem; color: var(--muted); }
+.where b { color: var(--text); margin-left: 0.5rem; }
+#roadname { position: absolute; z-index: 999; bottom: calc(var(--dock-h) + 0.8rem); left: calc(var(--pane-w) + (100vw - var(--pane-w)) / 2);
+  transform: translateX(-50%); background: var(--panel); box-shadow: var(--shadow); border-radius: 0.5rem; padding: 0.35rem 0.9rem;
+  font-weight: 600; font-size: 0.95rem; white-space: nowrap; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; }
+body:not(.drive) #roadname { display: none; }
+
+/* the dock stays dark in both themes */
+#dock { --panel: #0c0f13; --card2: #1d242c; --text: #e9eef3; --muted: #8d9aa8; --line: rgba(255, 255, 255, 0.08);
+  --accent: #3ea6ff; --accent-ink: #04121f; color: var(--text); border-top-color: #000; }
 
 #camwin { position: absolute; z-index: 1300; background: #000; border-radius: var(--r); box-shadow: 0 10px 40px rgba(0,0,0,0.6);
   overflow: hidden; border: 2px solid rgba(255,255,255,0.15); touch-action: none; }
@@ -323,10 +346,11 @@ code { font-size: 0.75rem; }
   .dk-clock { font-size: 1.2rem; }
   .dk-app { width: 3rem; height: 3rem; margin: 0 0.25rem; }
   .drawer-in { left: 0.5rem; right: 0.5rem; top: 0.5rem; }
-  #drivepane { left: 0.5rem; right: 0.5rem; width: auto; bottom: auto; top: 0.5rem; height: 46vh; }
-  .np { display: none; }
-  #turncard { left: 0.5rem; right: 0.5rem; width: auto; top: calc(46vh + 1rem); }
-  #tripcard { left: 0.5rem; right: 5rem; width: auto; }
+  :root { --pane-w: 0px; }
+  #drivepane { left: 0; right: 0; width: auto; bottom: auto; top: 0; height: 46vh; border-right: 0; border-bottom: 1px solid var(--line); }
+  .dp-speed b { font-size: 3.2rem; }
+  #navcard { left: 0.5rem; right: 4.8rem; width: auto; top: calc(46vh + 0.6rem); }
+  #roadname { left: 50%; max-width: 70vw; }
   body.drive #fabs { bottom: calc(var(--dock-h) + 1rem); }
   .dk-np-t { display: none; }
 }

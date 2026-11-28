@@ -51,7 +51,7 @@
       toggle('tgLive', 'Share live location while driving') + toggle('tgTrips', 'Send a summary after each trip') + toggle('tgAlerts', 'Low battery & charge-target alerts') + '</div>' +
 
       '<div class="card"><h3>🗺️ Map & Google (optional)</h3>' +
-      '<div class="field"><label>Map style</label>' + seg('mapStyle', [['dark', 'Dark'], ['light', 'Light']]) + '</div>' +
+      '<div class="field"><label>Map style</label>' + seg('mapStyle', [['auto', 'Auto (day/night)'], ['light', 'Light'], ['dark', 'Dark']]) + '</div>' +
       '<div class="small muted" style="margin-bottom:0.5rem">Free by default: OpenStreetMap search (Photon) and routing (OSRM, no traffic). ' +
       'With a Google Cloud API key (enable <b>Places API (New)</b> and <b>Routes API</b>; billing required) search finds more Thai places and routes use live traffic. ' +
       'The battery prediction is always this app\'s own model.</div>' +
@@ -61,9 +61,12 @@
       'the app switches back to the free services at 4,500.</div></div>' +
 
       '<div class="card"><h3>🧭 Drive view & voice</h3>' + toggle('autoDrive', 'Switch to drive view when the car moves') + toggle('voiceOn', 'Spoken directions') +
+      '<div class="field"><label>Road view style</label>' + seg('sceneStyle', [['auto', 'Match map'], ['light', 'Light'], ['dark', 'Dark']]) + '</div>' +
+      '<div class="field"><label>Car colour in the road view</label>' + seg('carColor', [['blue', 'Blue'], ['white', 'White'], ['grey', 'Grey'], ['red', 'Red'], ['pink', 'Pink'], ['green', 'Green']]) + '</div>' +
       '<div class="field"><label>Voice language</label>' + seg('voiceLang', [['en', 'English'], ['th', 'ไทย']]) + '</div>' +
       '<div class="small muted">' + (tts.ready ? 'Voice engine ready' + (tts.engine ? ' (' + esc(tts.engine) + ')' : '') + ' · Thai ' + (tts.th ? '✓' : '✗ not installed') + ' · English ' + (tts.en ? '✓' : '✗') : 'Voice engine not ready') +
-      '</div><div class="btns"><button class="btn" id="voice-test">Test voice</button></div></div>' +
+      '</div><div class="btns"><button class="btn" id="voice-test">Test voice</button><button class="btn" id="music-access">Music info access</button></div>' +
+      '<div class="small muted" style="margin-top:0.4rem">Music shows at the bottom of the drive view while it plays. Android needs "Notification access" for Dolphin Nav once.</div></div>' +
 
       '<div class="card"><h3>📷 Camera when signalling</h3>' + toggle('camOnSignal', 'Open a camera window while the indicator is on') +
       '<div class="small muted" style="margin-bottom:0.5rem">Needs the car\'s turn-signal reading (below) and a camera the car shares with apps. Drag the window anywhere; drag its corner to resize. 📷 on the map opens it by hand.</div>' +
@@ -124,6 +127,7 @@
     });
     $('#tg-test').onclick = function () { $('#tg-res').innerHTML = '<span class="spinner"></span>Testing…'; DN.B.telegramTest(); };
     var up = $('#tg-unpair'); if (up) up.onclick = function () { DN.save({ tgChat: '' }); render(); };
+    $('#music-access').onclick = function () { DN.B.openMediaAccess(); };
     $('#voice-test').onclick = function () {
       var was = DN.S.voiceOn; DN.S.voiceOn = true;
       DN.say(DN.S.voiceLang === 'th' ? 'อีก 300 เมตร เลี้ยวขวา เข้าสู่ ถนนสุขุมวิท' : 'In 300 meters, turn right onto Sukhumvit Road');

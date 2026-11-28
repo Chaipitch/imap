@@ -15,10 +15,18 @@ It's for personal use only: it gets sideloaded, it isn't published.
    API key in Settings switches search to Places API (New) and routing to Routes API (traffic-aware). Falls back to the free services on error.
    The energy/arrival-% model is always our own. A monthly Google call counter (localStorage) falls back to free services at 4,500
    calls per kind (Google's free cap is 5,000/month for Compute Routes Pro and Text Search Pro).
-8. **Tesla-like drive screen** (drive mode: automatic when moving, or ▶ Start): left pane = speed, speed limit, gear (if mapped), battery,
-   a canvas **road view drawn from map data only** (route shape, lane count, upcoming junction, our car, indicator chevrons) and the
-   now-playing card; over the map = turn card (arrow, distance, street, lane arrows, "then") and trip card (ETA, time/km left, arrival %,
-   vs plan, End trip, voice, Overview, Google Maps). **Never draw other cars/objects**: BYD doesn't expose detected objects to apps.
+8. **Tesla-like drive screen** (drive mode: automatic when moving, or ▶ Start), modelled on the owner's reference photo:
+   full-height left pane (30vw) = big speed, gear row (if mapped), speed limit, range + battery, the **3D road view** filling the rest,
+   and the **music card as an overlay at the bottom of the pane only while music plays** (and 2 min after a pause; the 3D camera lifts
+   the picture so the car stays visible above it). Over the map: one navigation card = turn (arrow, distance, street, lane arrows, "then")
+   + km left · time left · arrival time · arrival % (vs plan) + next charging stop + End trip / voice / Overview / Google Maps; with no
+   route it's a "Where to?" button. Current road name at the bottom of the map. Dock is always dark. Map + road view default to 'auto'
+   (light 06:00–18:30, dark otherwise). Keep all of these when changing the layout.
+   **3D road view** (`scene3d.js`, three.js r150 in assets/lib): OSM roads around the car (Overpass `way(around:450)` + traffic_signals,
+   refreshed every 300 m / ≥ 12 s) drawn with lane counts, edge lines, lane dashes, double yellow centre line, kerbs, junction gaps,
+   traffic-light poles (state unknown, lamps stay dark), the route ribbon in our lane (Thailand: left half of two-way roads), and our
+   own generic hatchback model (colour setting) with blinking indicators. Plain road along the route until OSM data loads.
+   Falls back to the 2D canvas view without WebGL. **Never draw other cars/objects**: BYD doesn't expose detected objects to apps.
 9. **Voice guidance** via Android TextToSpeech, English or Thai (falls back to English if Thai isn't installed).
 10. **Camera on turn signal**: a draggable/resizable in-app camera window (getUserMedia in the WebView, CAMERA permission) opens while
    the indicator is on. The indicator/gear methods are unknown, so Settings → Car signals has a reflection **scanner** (scan, switch the
@@ -73,10 +81,11 @@ Done (builds; UI tested in headless Chromium with mock data):
   - `trips.js`: week/month totals, kWh/100km chart, trip list/detail (path, edit battery %, delete), charges
   - `settings.js`: all settings, Telegram, Google key, launcher, diagnostics
   - `guide.js`: instruction text EN/TH, arrow + lane SVGs, turn card, voice prompts (far/near/now), speed limit (OSRM maxspeed annotation, else Overpass)
-  - `drive.js`: drive mode, status strip, trip card, canvas road view (virtual camera 5.5 m up / 20 m back)
+  - `drive.js`: drive mode, left-pane status, nav card trip section, road name, 2D canvas road view fallback
+  - `scene3d.js`: the 3D road view (see 8 above)
   - `media.js`: now-playing card + dock mini player
   - `camera.js`: signal handling, draggable camera window, car-API scanner UI
-  - `dock.js`: dock, app drawer, start-up (load order: core, route, trips, settings, guide, drive, media, camera, dock)
+  - `dock.js`: dock, app drawer, start-up (load order: core, route, trips, settings, guide, drive, three.min.js, scene3d, media, camera, dock)
   - The WebView may be old (Chrome ~70s): avoid `?.`, `??`, Array.flat, Object.fromEntries, CSS flex `gap`, `min()`/`clamp()` without a fallback.
 - `tools/ui_test.js`: `node tools/ui_test.js` → screenshots in out/ui with stubbed tiles/Photon/OSRM/Overpass (the sandbox blocks those hosts).
 

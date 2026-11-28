@@ -47,7 +47,7 @@ const PLACES = { khon: ['Khon Kaen', 'Mueang Khon Kaen, Khon Kaen', 16.4322, 102
   async function newPage(vp, query) {
     const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 1, hasTouch: true, permissions: ['camera'] });
     const page = await ctx.newPage();
-    page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.type() + ': ' + m.text()); });
+    page.on('console', m => { if ((m.type() === 'error' || m.type() === 'warning') && !/GL Driver Message/.test(m.text())) errors.push(m.type() + ': ' + m.text()); });
     page.on('pageerror', e => errors.push('pageerror: ' + e.message));
     await page.route(/basemaps\.cartocdn\.com/, r => r.fulfill({ body: TILE[r.request().url().includes('light') ? 'light' : 'dark'], contentType: 'image/png', headers: {'access-control-allow-origin': '*'} }));
     await page.route(/photon\.komoot\.io\/api/, r => {

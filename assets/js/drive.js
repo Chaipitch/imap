@@ -28,14 +28,16 @@
   DN.viewOffset = function () {
     if (!DN.driveOn) return baseOffset();
     var pane = $('#drivepane'), portrait = innerHeight > innerWidth, mh = map.getSize().y;
-    return portrait ? [0, mh * 0.18 - pane.offsetHeight / 2] : [(pane.offsetWidth + 12) / 2, mh * 0.2];
+    // the visible map is beside (landscape) or below (portrait) the pane; the car sits in its lower part to show the road ahead
+    return portrait ? [0, pane.offsetHeight / 2 + (mh - pane.offsetHeight) * 0.18] : [pane.offsetWidth / 2, mh * 0.2];
   };
   var baseFit = DN.fitOpts;
   DN.fitOpts = function () {
     if (!DN.driveOn) return baseFit();
     var pane = $('#drivepane'), portrait = innerHeight > innerWidth;
-    return portrait ? { paddingTopLeft: [30, pane.offsetHeight + 30], paddingBottomRight: [70, 30] }
-      : { paddingTopLeft: [pane.offsetWidth + 40, 30], paddingBottomRight: [80, 30] };
+    var nav = $('#navcard');
+    return portrait ? { paddingTopLeft: [30, pane.offsetHeight + nav.offsetHeight + 30], paddingBottomRight: [70, 40] }
+      : { paddingTopLeft: [pane.offsetWidth + nav.offsetWidth + 40, 30], paddingBottomRight: [80, 50] };
   };
 
   // ---------------- status strip ----------------
@@ -58,34 +60,60 @@
     var s = DN.socNow();
     $('#dp-soc').textContent = Math.round(s.soc);
     $('#dp-soc').className = 'num ' + DN.socClass(s.soc);
-    $('#dp-range').textContent = ok(t.rangeKm) ? Math.round(t.rangeKm) + ' km' : '';
+    var bar = $('#dp-batbar'); bar.style.width = DN.clamp(s.soc, 0, 100) + '%'; bar.style.background = DN.socColor(s.soc);
+    var range = ok(t.rangeKm) ? t.rangeKm : s.soc / 100 * S().capacity / DN.consNow() * 100;
+    $('#dp-range').textContent = Math.round(range) + ' km';
+    renderRoadName(t);
+  }
+
+  // ---------------- current road name (bottom of the map) ----------------
+  var rn = { name: '', at: 0, ll: null, busy: false };
+  function renderRoadName(t) {
+    var el = $('#roadname'), pl = DN.plan, lv = DN.live, name = '';
+    if (pl && lv && pl.P.steps) {
+      // the street we're on = the name of the last manoeuvre we've passed
+      pl.P.steps.forEach(function (st) { if (st.idx <= lv.idx && (st.name || st.ref)) name = st.name || st.ref; });
+    }
+    if (!name && ok(t.lat) && !rn.busy && (!rn.ll || (DN.hav(rn.ll, [t.lat, t.lng]) > 0.2 && Date.now() - rn.at > 30000))) {
+      rn.busy = true; rn.ll = [t.lat, t.lng]; rn.at = Date.now();
+      DN.fetchJson('https://photon.komoot.io/reverse?lat=' + t.lat.toFixed(5) + '&lon=' + t.lng.toFixed(5), {}, 8000).then(function (j) {
+        var p = j.features && j.features[0] && j.features[0].properties;
+        rn.name = p ? (p.street || p.name || '') + (p.district || p.city ? ' · ' + (p.district || p.city) : '') : '';
+        rn.busy = false;
+      }, function () { rn.busy = false; });
+    }
+    name = name || rn.name;
+    el.textContent = name;
+    el.classList.toggle('hidden', !name);
   }
 
   // ---------------- trip card ----------------
   function renderTrip() {
-    var el = $('#tripcard'), pl = DN.plan, lv = DN.live, t = DN.t || {};
-    if (!DN.driveOn) { el.classList.add('hidden'); return; }
-    el.classList.remove('hidden');
+    var el = $('#tripcard'), card = $('#navcard'), pl = DN.plan, lv = DN.live;
+    card.classList.toggle('hidden', !DN.driveOn);
+    if (!DN.driveOn) return;
     var html;
     if (pl && lv) {
-      html = '<div class="row"><div class="grow"><div class="trc-eta num">' + DN.clock(lv.eta) + '</div><div class="small muted">arrival</div></div>' +
-        '<div class="trc-k"><b class="num">' + DN.fmtDur(lv.remMin) + '</b><span>' + fmt(lv.remKm, lv.remKm < 10 ? 1 : 0) + ' km</span></div>' +
-        '<div class="trc-k"><b class="num ' + DN.socClass(lv.arrive) + '">' + Math.round(lv.arrive) + '%</b><span class="' +
-        (lv.delta >= 0 ? 'soc-good' : lv.delta > -5 ? 'soc-warn' : 'soc-bad') + '">' + (lv.delta >= 0 ? '+' : '') + fmt(lv.delta, 1) + ' vs plan</span></div></div>' +
-        '<div class="small trc-dest">📍 ' + esc(DN.dest.name) + (lv.nextStop ? ' · ⚡ ' + esc(lv.nextStop.name) + ' in ' + fmt(lv.nextStopKm, 0) + ' km' : '') + '</div>' +
-        '<div class="btns"><button class="btn danger" data-a="end">End trip</button><button class="btn" data-a="voice">' + (S().voiceOn ? '🔊' : '🔇') + '</button>' +
+      var dcls = lv.delta >= 0 ? 'soc-good' : lv.delta > -5 ? 'soc-warn' : 'soc-bad';
+      html = '<div class="trc-row">' +
+        '<div><b class="num">' + fmt(lv.remKm, lv.remKm < 10 ? 1 : 0) + ' km</b><span>left</span></div>' +
+        '<div><b class="num">' + DN.fmtDur(lv.remMin) + '</b><span>' + (lv.chMin > 1 ? 'incl. ' + Math.round(lv.chMin) + ' min charging' : 'to go') + '</span></div>' +
+        '<div><b class="num">' + DN.clock(lv.eta) + '</b><span>arrival</span></div>' +
+        '<div><b class="num ' + DN.socClass(lv.arrive) + '">' + Math.round(lv.arrive) + '%</b><span class="' + dcls + '">' +
+        (lv.delta >= 0 ? '+' : '') + fmt(lv.delta, 1) + ' vs plan</span></div></div>' +
+        '<div class="trc-dest">📍 ' + esc(DN.dest.name) + (lv.nextStop ? ' · ⚡ ' + esc(lv.nextStop.name) + ' in ' + fmt(lv.nextStopKm, 0) + ' km, charge to ' + lv.nextStop.target + '%' : '') + '</div>' +
+        '<div class="btns"><button class="btn danger" data-a="end">End trip</button><button class="btn" data-a="voice" title="Voice">' + (S().voiceOn ? '🔊' : '🔇') + '</button>' +
         '<button class="btn" data-a="over">Overview</button><button class="btn" data-a="gmaps">Google Maps</button></div>';
     } else {
-      var trip = t.trip;
-      html = '<div class="row"><div class="grow"><div class="trc-eta num">' + DN.clock(Date.now()) + '</div><div class="small muted">free drive</div></div>' +
-        '<div class="trc-k"><b class="num">' + (trip && ok(trip.km) ? trip.km.toFixed(1) : '0.0') + '</b><span>trip km</span></div>' +
-        '<div class="trc-k"><b class="num">' + fmt(DN.consNow(), 1) + '</b><span>kWh/100km</span></div></div>' +
-        '<div class="btns"><button class="btn primary" data-a="search">Where to?</button><button class="btn" data-a="voice">' + (S().voiceOn ? '🔊' : '🔇') + '</button></div>';
+      var trip = (DN.t || {}).trip;
+      html = '<button class="where" data-a="search">🔍<b>Where to?</b></button>' +
+        '<div class="trc-dest">' + (trip && ok(trip.km) ? 'Trip ' + trip.km.toFixed(1) + ' km · ' : '') + fmt(DN.consNow(), 1) + ' kWh/100km recently</div>';
     }
     if (el._html !== html) { el._html = html; el.innerHTML = html; }
   }
   $('#tripcard').addEventListener('click', function (e) {
-    var a = e.target.getAttribute('data-a'); if (!a) return;
+    var t = e.target; while (t && t !== this && !t.getAttribute('data-a')) t = t.parentNode;
+    var a = t && t.getAttribute ? t.getAttribute('data-a') : null; if (!a) return;
     if (a === 'end') { DN.clearPlan(); renderTrip(); }
     if (a === 'voice') { DN.save({ voiceOn: !S().voiceOn }); renderTrip(); }
     if (a === 'over' && DN.plan) { DN.follow(false); map.fitBounds(L.latLngBounds(DN.plan.P.pts), DN.fitOpts()); }
@@ -217,6 +245,7 @@
     return { n: n, want: want };
   }
 
+  DN.laneInfo = function () { return laneInfo(); };
   var myLane = 0;
   function draw(now) {
     var dt = lastFrame ? Math.min(0.2, (now - lastFrame) / 1000) : 0; lastFrame = now;
@@ -359,6 +388,8 @@
     requestAnimationFrame(loop);
     if (!DN.driveOn || document.hidden || now - lastDraw < 33) return;
     lastDraw = now;
+    // the 3D scene (scene3d.js) takes over when WebGL works; this 2D drawing is the fallback
+    if (DN.scene3d && DN.scene3d.ready) { try { DN.scene3d.frame(now); } catch (e) { console.error(e); DN.scene3d.fail(e); } return; }
     if (!W) resize();
     try { draw(now); } catch (e) { console.error(e); }
   }

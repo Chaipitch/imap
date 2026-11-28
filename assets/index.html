@@ -58,22 +58,27 @@
   <button class="fab on" id="f-follow" title="Follow car">➤</button>
 </div>
 
-<!-- drive screen: left pane + cards over the map (shown in drive mode) -->
+<!-- drive screen (drive mode): full-height left pane + one navigation card over the map -->
 <div id="drivepane">
-  <div class="dp-status">
-    <div class="gears hidden" id="dp-gear"></div>
-    <div class="dp-speed"><b class="num" id="dp-speed">0</b><span>km/h</span></div>
-    <div class="limit hidden" id="dp-limit"><span>--</span></div>
-    <div class="grow"></div>
-    <div class="dp-batt"><b class="num" id="dp-soc">--</b><span>%</span><div class="small muted num" id="dp-range"></div></div>
+  <div class="dp-top">
     <button class="dp-exit" id="dp-exit" title="Leave drive view">✕</button>
+    <div class="dp-speed"><b class="num" id="dp-speed">0</b><span>km/h</span></div>
+    <div class="dp-row">
+      <div class="gears" id="dp-gear"></div>
+      <div class="grow"></div>
+      <div class="limit hidden" id="dp-limit"><span>--</span></div>
+      <div class="dp-batt"><span class="num" id="dp-range"></span><span class="dp-bat"><i id="dp-batbar"></i></span><b class="num" id="dp-soc">--</b><span class="pc">%</span></div>
+    </div>
   </div>
   <div class="dp-road"><canvas id="road"></canvas>
-    <div class="dp-note">Road drawn from map data · other traffic is not shown</div></div>
-  <div class="card np" id="np"></div>
+    <div class="dp-note">Road from map data · other traffic not shown</div></div>
+  <div class="np hidden" id="np"></div>
 </div>
-<div id="turncard" class="hidden"></div>
-<div id="tripcard" class="hidden"></div>
+<div id="navcard" class="hidden">
+  <div id="turncard" class="hidden"></div>
+  <div id="tripcard"></div>
+</div>
+<div id="roadname" class="hidden"></div>
 <div id="camwin" class="hidden">
   <div class="cam-bar"><span id="cam-title">Camera</span><span class="grow"></span>
     <button id="cam-next" title="Next camera">⟳</button><button id="cam-close" title="Close">✕</button></div>
@@ -109,6 +114,8 @@
 <script src="js/settings.js"></script>
 <script src="js/guide.js"></script>
 <script src="js/drive.js"></script>
+<script src="lib/three.min.js"></script>
+<script src="js/scene3d.js"></script>
 <script src="js/media.js"></script>
 <script src="js/camera.js"></script>
 <script src="js/dock.js"></script>

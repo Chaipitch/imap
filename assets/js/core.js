@@ -279,8 +279,8 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
     variant: '50.25', capacity: 50.25, dcKw: 60, reserve: 15, arriveMin: 10, maxCharge: 80, acKw: 0.7, style: 1.0,
     priceHome: 4.5, priceDc: 7.5, chargeAlert: 80, manualSoc: 80,
     tgToken: '', tgChat: '', tgLive: true, tgTrips: true, tgAlerts: true,
-    mapStyle: 'dark', gKey: '', gSearch: true, gRoute: true, dockApps: [],
-    voiceOn: true, voiceLang: 'en', autoDrive: true,
+    mapStyle: 'auto', gKey: '', gSearch: true, gRoute: true, dockApps: [],
+    voiceOn: true, voiceLang: 'en', autoDrive: true, sceneStyle: 'auto', carColor: 'blue',
     camOnSignal: true, camLeft: '', camRight: '', sigLeft: '', sigRight: '', sigOn: 1, gearSpec: '', gearMap: ''
   };
   DN.loadSettings = function () {
@@ -306,8 +306,18 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
   var map = DN.map = L.map('map', { zoomControl: false, attributionControl: true, worldCopyJump: true, tapTolerance: 20 })
     .setView([13.7466, 100.5393], 13);
   var tiles = null;
+  /** 'auto' = light by day (06:00–18:30), dark at night. */
+  DN.effectiveStyle = function (style) {
+    style = style || DN.S.mapStyle;
+    if (style !== 'auto') return style === 'light' ? 'light' : 'dark';
+    var d = new Date(), m = d.getHours() * 60 + d.getMinutes();
+    return m >= 360 && m < 1110 ? 'light' : 'dark';
+  };
+  var shownStyle = null;
   DN.setMapStyle = function (style) {
-    var light = style === 'light';
+    var light = DN.effectiveStyle(style) === 'light';
+    if (shownStyle === light && tiles) return;
+    shownStyle = light;
     document.body.classList.toggle('light', light);
     if (tiles) map.removeLayer(tiles);
     tiles = L.tileLayer('https://{s}.basemaps.cartocdn.com/' + (light ? 'light_all' : 'dark_all') + '/{z}/{x}/{y}{r}.png', {
@@ -315,6 +325,7 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
     }).addTo(map);
   };
   DN.setMapStyle(DN.S.mapStyle);
+  setInterval(function () { DN.setMapStyle(DN.S.mapStyle); }, 60000);   // follows the clock in 'auto'
   map.attributionControl.setPrefix(false);
 
   /** Pixel offset of the visible map centre (the panel and HUD cover part of the map). */
@@ -461,8 +472,9 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
   $('#f-zin').addEventListener('click', function () { map.zoomIn(); });
   $('#f-zout').addEventListener('click', function () { map.zoomOut(); });
   $('#f-style').addEventListener('click', function () {
-    var s = DN.S.mapStyle === 'light' ? 'dark' : 'light';
+    var s = DN.effectiveStyle() === 'light' ? 'dark' : 'light';
     DN.save({ mapStyle: s }); DN.setMapStyle(s);
+    DN.toast(s === 'light' ? 'Light map (Settings → Map style → Auto to follow day/night)' : 'Dark map (Settings → Map style → Auto to follow day/night)');
   });
 
   window.onAppResume = function () { DN.loadSettings(); DN.loadData(); DN.hooks.tab.forEach(function (fn) { fn(DN.tab); }); };
