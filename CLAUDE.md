@@ -24,9 +24,11 @@ It's for personal use only: it gets sideloaded, it isn't published.
    the heading. While driving + following: heading-up and 45° tilt (Settings `mapHeadingUp`, `mapTilt`); parked: as the user left it.
    One finger drag = stop following; two fingers / wheel / +- = keep following with the user's zoom/angle (`DN.manualCam`,
    `DN.manualZoom`) until Re-center ➤. Compass fab (#f-compass): north-up / toggle heading-up while driving. Test: `tools/gmap_test.js`
-   (fake google.maps). The underlay + GoogleMutant approaches were tried and abandoned (blank map / no rotation). label language from voiceLang (fixed at script load), billed per map load (counted as `maps`, cap 9,000).
-   `gm_authFailure` / load errors fall back to OSM tiles and are shown in Settings (last Google error + "Retry Google now").
-   The Map Tiles API was tried first and returned 403 ACCESS_DENIED for the owner's key (likely needs Google allowlisting) — don't go back to it. **search** (Places Text Search), **routes** (Routes API, traffic-aware) and **chargers**
+   (fake google.maps). The underlay + GoogleMutant approaches were tried and abandoned (blank map / no rotation).
+   Map labels follow voiceLang (fixed at script load); billed per map load (counted as `maps`, cap 9,000). `gm_authFailure` / load
+   errors (the exact *MapError name is captured from the console) are shown in Settings (last Google error + "Retry Google now").
+   The Map Tiles API was tried first and returned 403 ACCESS_DENIED for the owner's key (likely needs Google allowlisting) — don't
+   go back to it. Also Google: **search** (Places Text Search), **routes** (Routes API, traffic-aware) and **chargers**
    (Places searchText with searchAlongRouteParameters + evOptions CCS2 / searchNearby; field evChargeOptions gives live availableCount —
    it bills at the "Enterprise + Atmosphere" tier, price unverified). Google chargers are merged with Overpass (dupes < 120 m dropped).
    Each Google kind falls back to the free service on error. Monthly caps in `DN.G_LIMITS` (core.js): map loads 9,000, search/route 4,500
