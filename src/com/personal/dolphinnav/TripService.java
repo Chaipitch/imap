@@ -81,7 +81,7 @@ public class TripService extends Service {
         thread = new HandlerThread("trip");
         thread.start();
         h = new Handler(thread.getLooper());
-        h.post(this::restore);
+        h.post(new Runnable() { @Override public void run() { restore(); } });
         h.post(tick);
     }
 
@@ -246,7 +246,7 @@ public class TripService extends Service {
         stillSoc = Double.NaN;
         detectChargeBetweenTrips(s, now);
         final double lat = L != null ? L.getLatitude() : Double.NaN, lng = L != null ? L.getLongitude() : Double.NaN;
-        if (flag("tgLive", true) && ok(lat)) net.execute(() -> startLive(lat, lng));
+        if (flag("tgLive", true) && ok(lat)) net.execute(new Runnable() { @Override public void run() { startLive(lat, lng); } });
     }
 
     private static double r5(double v) { return Math.round(v * 1e5) / 1e5; }
@@ -339,10 +339,10 @@ public class TripService extends Service {
         if (km < 0.3) { stopLive(); return; }
         Store.append(this, "trips.json", t, 2000);
         final String msg = Trips.summary(t);
-        net.execute(() -> {
+        net.execute(new Runnable() { @Override public void run() {
             stopLiveNow();
             if (flag("tgTrips", true)) tg(msg);
-        });
+        } });
     }
 
     /** If the battery is higher now than at the end of the last trip, the car was charged in between. */
@@ -374,7 +374,7 @@ public class TripService extends Service {
         if (charging && s.soc >= target && !targetSent) {
             targetSent = true;
             final String m = "🔌 Battery reached " + Math.round(s.soc) + "% (target " + Math.round(target) + "%)";
-            if (flag("tgAlerts", true)) net.execute(() -> tg(m));
+            if (flag("tgAlerts", true)) net.execute(new Runnable() { @Override public void run() { tg(m); } });
         }
         if (s.soc < target - 3) targetSent = false;
     }
@@ -385,11 +385,11 @@ public class TripService extends Service {
         if (s.soc <= 10 && !warned10) {
             warned10 = true; warned20 = true;
             final String m = "🪫 Battery very low: " + Math.round(s.soc) + "%" + range;
-            net.execute(() -> tg(m));
+            net.execute(new Runnable() { @Override public void run() { tg(m); } });
         } else if (s.soc <= 20 && !warned20) {
             warned20 = true;
             final String m = "🔋 Battery low: " + Math.round(s.soc) + "%" + range;
-            net.execute(() -> tg(m));
+            net.execute(new Runnable() { @Override public void run() { tg(m); } });
         }
         if (s.soc > 25) { warned20 = false; warned10 = false; }
     }
@@ -421,7 +421,7 @@ public class TripService extends Service {
         } catch (Exception ignored) { }
     }
 
-    private void stopLive() { net.execute(this::stopLiveNow); }
+    private void stopLive() { net.execute(new Runnable() { @Override public void run() { stopLiveNow(); } }); }
 
     private void stopLiveNow() {
         if (liveMsg == 0) return;
@@ -432,18 +432,18 @@ public class TripService extends Service {
     private void telegramTasks(long now) {
         if (now - lastPoll > 15000) {
             lastPoll = now;
-            net.execute(this::poll);
+            net.execute(new Runnable() { @Override public void run() { poll(); } });
         }
         if (liveMsg != 0 && now - lastLive > 30000) {
             lastLive = now;
             final JSONObject o = latest;
-            if (o.has("lat")) net.execute(() -> {
+            if (o.has("lat")) net.execute(new Runnable() { @Override public void run() {
                 try {
                     JSONObject r = bot().editLive(chat(), liveMsg, o.optDouble("lat"), o.optDouble("lng"), o.optDouble("heading", 0));
                     String d = r.optString("description", "");
                     if (!r.optBoolean("ok") && !d.contains("not modified")) liveMsg = 0;
                 } catch (Exception ignored) { }
-            });
+            } });
         }
     }
 

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Dolphin Nav</title>
+<link rel="stylesheet" href="lib/leaflet.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="map"></div>
+
+<aside id="panel">
+  <nav class="tabs">
+    <button data-tab="route" class="on">🧭 Route</button>
+    <button data-tab="trips">📊 Trips</button>
+    <button data-tab="settings">⚙️ Settings</button>
+    <button id="collapse" title="Hide panel">‹</button>
+  </nav>
+
+  <section class="tab" id="tab-route">
+    <div class="search">
+      <span class="icon">🔍</span>
+      <input id="q" type="search" placeholder="Where to?" autocomplete="off" spellcheck="false">
+      <button id="qclear" class="hidden" aria-label="Clear">×</button>
+    </div>
+    <div id="results" class="list"></div>
+    <div id="plan"></div>
+    <div id="nearby"></div>
+  </section>
+
+  <section class="tab hidden" id="tab-trips"></section>
+  <section class="tab hidden" id="tab-settings"></section>
+</aside>
+<button id="reopen" class="fab hidden" title="Show panel">☰</button>
+
+<div id="hud">
+  <div class="soc">
+    <span class="pct num" id="h-soc">--</span><span class="unit">%</span>
+    <div class="range"><b class="num" id="h-range">--</b> km<div class="small muted">range</div></div>
+  </div>
+  <div class="bar"><i id="h-bar" style="width:0"></i></div>
+  <div class="stats">
+    <div><b class="num" id="h-speed">0</b><span class="small muted">km/h</span></div>
+    <div><b class="num" id="h-cons">--</b><span class="small muted">kWh/100km</span></div>
+    <div><b class="num" id="h-trip">--</b><span class="small muted">trip km</span></div>
+  </div>
+  <div class="src" id="h-src"></div>
+</div>
+
+<div id="fabs">
+  <button class="fab" id="f-style" title="Light / dark map">🌓</button>
+  <button class="fab" id="f-chargers" title="Chargers near me">⚡</button>
+  <button class="fab" id="f-zin" title="Zoom in">＋</button>
+  <button class="fab" id="f-zout" title="Zoom out">－</button>
+  <button class="fab on" id="f-follow" title="Follow car">➤</button>
+</div>
+
+<div id="drive" class="hidden"><div class="inner" id="drive-inner"></div></div>
+<div id="toast" class="hidden"></div>
+
+<!-- Tesla-style dock: car status, pinned apps, app drawer, stock BYD home -->
+<footer id="dock">
+  <button class="dk-car" id="dk-car" title="Show / hide panel">
+    <span class="dk-clock num" id="dk-clock">--:--</span>
+    <span class="dk-soc num" id="dk-soc">--%</span>
+  </button>
+  <div class="dk-apps" id="dk-apps"></div>
+  <button class="dk-btn" id="dk-all" title="All apps">▦</button>
+  <button class="dk-btn" id="dk-home" title="BYD home">⌂</button>
+</footer>
+<div id="drawer" class="hidden">
+  <div class="drawer-in">
+    <div class="row between"><h3>Apps</h3><span class="small muted">Tap to open · ☆ to pin to the dock</span>
+      <button class="btn" id="drawer-close">Close</button></div>
+    <div class="apps-grid" id="apps-grid"></div>
+  </div>
+</div>
+
+<script src="lib/leaflet.js"></script>
+<script src="js/core.js"></script>
+<script src="js/route.js"></script>
+<script src="js/trips.js"></script>
+<script src="js/settings.js"></script>
+<script src="js/dock.js"></script>
+</body>
+</html>
