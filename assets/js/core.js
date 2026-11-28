@@ -405,9 +405,28 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
     gjs = new Promise(function (resolve, reject) {
       var done = false;
       window.__dnGmReady = function () { done = true; resolve(); };
-      // Google calls this when it refuses the key (not enabled for Maps JavaScript API, billing, restrictions…)
+      // Google prints the exact reason to the console ("Google Maps JavaScript API error: ApiNotActivatedMapError …"): keep it
+      var mapErr = '', origErr = console.error;
+      console.error = function () {
+        var t = Array.prototype.join.call(arguments, ' ');
+        var m = t.match(/([A-Za-z]+MapError)/);
+        if (m && !mapErr) mapErr = m[1];
+        return origErr.apply(console, arguments);
+      };
+      var HELP = { ApiNotActivatedMapError: 'Maps JavaScript API is not enabled in this project: Cloud Console → APIs & Services → Library → Maps JavaScript API → Enable.',
+        ApiProjectMapError: 'the key or its project can\'t use Maps JavaScript API (not enabled, or billing not linked to this project).',
+        BillingNotEnabledMapError: 'billing is not enabled for this project: Cloud Console → Billing → link a billing account.',
+        InvalidKeyMapError: 'the key is not valid (typo, or it was rotated/deleted).',
+        RefererNotAllowedMapError: 'the key has a website restriction: set Application restrictions to None.',
+        ExpiredKeyMapError: 'the key has expired or was rotated — paste the new key.',
+        DeletedApiProjectMapError: 'the key\'s project was deleted.' };
+      // Google calls this when it refuses the key
       window.gm_authFailure = function () {
-        gFailWith('the key was refused for "Maps JavaScript API" — enable that API and allow the key to use it (Cloud Console → Credentials).');
+        setTimeout(function () {   // the console message usually arrives just after this call
+          var why = mapErr ? mapErr + ': ' + (HELP[mapErr] || 'see developers.google.com/maps/documentation/javascript/error-messages') :
+            'the key was refused for "Maps JavaScript API" (enable the API and allow the key to use it).';
+          gFailWith(why);
+        }, 400);
       };
       var sc = document.createElement('script');
       sc.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(DN.S.gKey) + '&v=weekly&language=' + gjsLang +
