@@ -104,6 +104,12 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
   function makeMock() {
     var params = new URLSearchParams(location.search);
     var simSpeed = Number(params.get('sim') || 0); // effective km/h along the planned route, e.g. ?sim=3000
+    // ?gps=1: use this computer's real location (browser permission prompt) instead of the fixed Bangkok spot
+    var realPos = null;
+    if (params.get('gps') && navigator.geolocation) {
+      navigator.geolocation.watchPosition(function (p) { realPos = p.coords; realPos.at = Date.now(); },
+        function (e) { DN.toast('Location not available (' + e.message + ') — using Bangkok'); }, { enableHighAccuracy: true, maximumAge: 5000 });
+    }
     var home = [13.7466, 100.5393];
     var t0 = Date.now();
     function rnd(seed) { return function () { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
@@ -175,6 +181,12 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
       var o = { carApi: true, soc: 62, rangeKm: 251, odoKm: 19730, recentCons: 13.4, avgCons: 13.9, elecKwh: 2741,
         lat: home[0], lng: home[1], acc: 6, gpsAge: 1, heading: 35, speed: 0, carSpeed: 0, moving: false, charging: false,
         logger: true, t: Date.now() };
+      if (realPos) {
+        o.lat = realPos.latitude; o.lng = realPos.longitude; o.acc = Math.round(realPos.accuracy || 20);
+        if (ok(realPos.speed) && realPos.speed !== null) o.speed = o.carSpeed = Math.round(realPos.speed * 3.6);
+        if (ok(realPos.heading) && realPos.heading !== null) o.heading = Math.round(realPos.heading);
+        o.moving = o.speed > 4;
+      }
       var plan = DN.plan;
       if (simSpeed && plan && plan.P) {
         var P = plan.P, n = P.pts.length;
@@ -486,7 +498,8 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
 
   if (DN.isMock) {
     var b = document.createElement('div'); b.id = 'mockbadge';
-    b.textContent = 'Browser preview · mock car data' + (new URLSearchParams(location.search).get('sim') ? ' · simulated drive' : '');
+    var qp = new URLSearchParams(location.search);
+    b.textContent = 'Browser preview · mock car data' + (qp.get('sim') ? ' · simulated drive' : '') + (qp.get('gps') ? ' · your real location' : '');
     document.body.appendChild(b);
   }
   DN.tab = 'route';
