@@ -56,16 +56,16 @@
       'get a free key at carto.com/basemaps/apikey (free for personal use) <b>without website restrictions</b> and paste it here.</div>' +
       '<div class="field"><label>CARTO map key (optional — not a Google key)</label><input type="password" data-k="cartoKey" value="' + esc(s.cartoKey) + '" placeholder="leave empty to use OpenStreetMap tiles" autocomplete="off"></div>' +
       '<div class="small muted" style="margin-bottom:0.5rem">Free by default: OpenStreetMap search (Photon) and routing (OSRM, no traffic). ' +
-      'With a Google Cloud API key (enable <b>Places API (New)</b>, <b>Routes API</b> and <b>Map Tiles API</b>; billing required) the app uses Google for the map, ' +
+      'With a Google Cloud API key (enable <b>Places API (New)</b>, <b>Routes API</b> and <b>Maps JavaScript API</b>; billing required) the app uses Google for the map, ' +
       'search, traffic-aware routes and chargers (with live free/busy where Google has it). The 3D road view and speed limits always come from OpenStreetMap. ' +
       'The battery prediction is always this app\'s own model.</div>' +
       '<div class="field"><label>Google API key (search + routes only — not the map)</label><input type="password" data-k="gKey" value="' + esc(s.gKey) + '" placeholder="AIza…" autocomplete="off"></div>' +
       toggle('gTiles', 'Use Google for the map') + toggle('gSearch', 'Use Google for search') + toggle('gRoute', 'Use Google for routes (traffic)') +
       toggle('gChargers', 'Use Google for chargers (live availability)') +
       '<div class="small muted">Map now: ' + ({ google: 'Google', carto: 'CARTO', osm: 'OpenStreetMap' }[DN.tileProvider()] || '…') + '. This month: ' +
-      (gu.tiles || 0).toLocaleString() + ' map tiles (free 100,000), ' + (gu.search || 0) + ' searches, ' + (gu.route || 0) + ' routes (free 5,000 each), ' +
-      (gu.chargers || 0) + ' charger lookups. Each switches back to the free service before the free amount runs out ' +
-      '(tiles 95,000 · searches/routes 4,500 · chargers 900).</div>' +
+      (gu.maps || 0) + ' map loads, ' + (gu.search || 0) + ' searches, ' + (gu.route || 0) + ' routes, ' +
+      (gu.chargers || 0) + ' charger lookups. Each switches back to the free service before Google\'s free amount runs out ' +
+      '(map loads 9,000 · searches/routes 4,500 · chargers 900).</div>' +
       (function () {
         var le = DN.lastGoogleError || DN.ls.get('lastGoogleError', null);
         return le ? '<h4>Last Google error · ' + esc(new Date(le.at).toLocaleString()) + ' · ' + esc(le.host) + '</h4><pre class="raw">' + esc(le.text) + '</pre>' : '';
@@ -182,7 +182,7 @@
     };
     DN.onSignalsChanged(DN.sig || {});
     $('#g-retry').onclick = function () {
-      DN.ls.set('gTileSess', {}); DN.lastGoogleError = null; DN.ls.set('lastGoogleError', null);
+      DN.lastGoogleError = null; DN.ls.set('lastGoogleError', null);
       DN.refreshTiles(true); DN.toast('Retrying Google…'); setTimeout(render, 4000);
     };
     $('#home-set').onclick = function () { DN.B.openHomeSettings(); };

@@ -361,5 +361,3 @@ code { font-size: 0.75rem; }
 /* OpenStreetMap tiles (used when there's no CARTO key): darken them for the dark theme, soften them for the light one */
 body.osm-tiles:not(.light) .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.88) saturate(0.6); }
 body.osm-tiles.light .leaflet-tile-pane { filter: saturate(0.55) brightness(1.03); }
-/* Google tiles without custom styles (if the styles were refused): darken them at night */
-body.gdark-filter .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9) saturate(0.5); }

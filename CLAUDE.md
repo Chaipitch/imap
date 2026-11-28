@@ -14,13 +14,15 @@ It's for personal use only: it gets sideloaded, it isn't published.
 7. **Services**: free OpenStreetMap stack by default (Photon search, OSRM routing, Overpass chargers). Map tiles: CARTO basemaps now need a
    (free, non-commercial) key — Settings `cartoKey`, appended as `?key=`, must have no website restriction (file:// has no Referer);
    without a key the map uses tile.openstreetmap.org, darkened with a CSS filter in dark mode (`body.osm-tiles`). The owner has a Google
-   API key and wants Google wherever it exists: **map tiles** (Map Tiles API: POST tile.googleapis.com/v1/createSession → session, cached
-   per style/language in localStorage `gTileSess`; tiles /v1/2dtiles/{z}/{x}/{y}?session&key; custom dark/light `styles`, retried without
-   styles on HTTP 400 and darkened by CSS), **search** (Places Text Search), **routes** (Routes API, traffic-aware) and **chargers**
+   API key and wants Google wherever it exists: **the map** via the **Maps JavaScript API** shown inside Leaflet by
+   `assets/lib/Leaflet.GoogleMutant.js` (v0.13.5 on purpose: newer versions use `??=`, too new for old WebViews; Beerware licence) with
+   our dark/light `styles`, label language from voiceLang (fixed at script load), billed per map load (counted as `maps`, cap 9,000).
+   `gm_authFailure` / load errors fall back to OSM tiles and are shown in Settings (last Google error + "Retry Google now").
+   The Map Tiles API was tried first and returned 403 ACCESS_DENIED for the owner's key (likely needs Google allowlisting) — don't go back to it. **search** (Places Text Search), **routes** (Routes API, traffic-aware) and **chargers**
    (Places searchText with searchAlongRouteParameters + evOptions CCS2 / searchNearby; field evChargeOptions gives live availableCount —
    it bills at the "Enterprise + Atmosphere" tier, price unverified). Google chargers are merged with Overpass (dupes < 120 m dropped).
-   Each Google kind falls back to the free service on error. Monthly caps in `DN.G_LIMITS` (core.js): tiles 95,000 (free 100,000),
-   search/route 4,500 (free 5,000), chargers 900. The 3D road view, speed limits and road name stay on OpenStreetMap/Photon (Google has
+   Each Google kind falls back to the free service on error. Monthly caps in `DN.G_LIMITS` (core.js): map loads 9,000, search/route 4,500
+   (free 5,000), chargers 900. The 3D road view, speed limits and road name stay on OpenStreetMap/Photon (Google has
    no lane geometry for apps; its speed limits are for asset-tracking customers only). The energy/arrival-% model is always our own.
 8. **Tesla-like drive screen** (drive mode: automatic when moving, or ▶ Start), modelled on the owner's reference photo:
    full-height left pane (30vw) = big speed, gear row (if mapped), speed limit, range + battery, the **3D road view** filling the rest,

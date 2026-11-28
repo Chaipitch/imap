@@ -347,12 +347,12 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
   var shownStyle = null;
   // ---------------- Google usage counter (shared by map tiles, search, routes, chargers) ----------------
   // Monthly caps a bit under Google's free amounts; above them the app switches to the free services.
-  DN.G_LIMITS = { search: 4500, route: 4500, chargers: 900, tiles: 95000 };
+  DN.G_LIMITS = { search: 4500, route: 4500, chargers: 900, maps: 9000 };
   function gMonth() { var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1); }
   var gMem = null;
   DN.gUsage = function () {
     if (!gMem) gMem = DN.ls.get('gUsage', {});
-    if (gMem.month !== gMonth()) gMem = { month: gMonth(), search: 0, route: 0, chargers: 0, tiles: 0 };
+    if (gMem.month !== gMonth()) gMem = { month: gMonth(), search: 0, route: 0, chargers: 0, maps: 0 };
     return gMem;
   };
   var gDirty = false;
@@ -362,13 +362,15 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
   };
   setInterval(function () { if (gDirty) { gDirty = false; DN.ls.set('gUsage', DN.gUsage()); } }, 10000);
   DN.gKeyOk = function () { var k = String(DN.S.gKey || ''); return k.length > 20; };
-  /** kind: search | route | chargers | tiles — Google enabled for it and under this month's cap? */
+  /** kind: search | route | chargers | maps — Google enabled for it and under this month's cap? */
   DN.useGoogle = function (kind) {
-    var s = DN.S, flag = { search: s.gSearch, route: s.gRoute, chargers: s.gChargers, tiles: s.gTiles }[kind];
+    var s = DN.S, flag = { search: s.gSearch, route: s.gRoute, chargers: s.gChargers, maps: s.gTiles }[kind];
     return DN.gKeyOk() && flag !== false && (DN.gUsage()[kind] || 0) < DN.G_LIMITS[kind];
   };
 
-  // ---------------- Google map tiles (Map Tiles API: a session token, then 2D roadmap tiles) ----------------
+  // ---------------- Google map (Maps JavaScript API, shown inside Leaflet by the GoogleMutant plugin) ----------------
+  // Billed per map load (each time the layer is created), not per tile. The Map Tiles API was tried first and
+  // answered 403 ACCESS_DENIED for the owner's key, so it isn't used.
   var DARK_STYLE = [
     { elementType: 'geometry', stylers: [{ color: '#1b1f24' }] },
     { elementType: 'labels.text.fill', stylers: [{ color: '#8f9aa6' }] },
@@ -387,26 +389,36 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
     { featureType: 'poi.business', stylers: [{ visibility: 'off' }] },
     { featureType: 'transit', elementType: 'labels.icon', stylers: [{ visibility: 'off' }] }
   ];
-  var gFail = false;
-  function gSession(light) {
-    var lang = DN.S.voiceLang === 'th' ? 'th-TH' : 'en-US', id = (light ? 'l' : 'd') + '|' + lang + '|' + String(DN.S.gKey).slice(-6);
-    var cache = DN.ls.get('gTileSess', {});
-    if (cache[id] && cache[id].expiry * 1000 > Date.now() + 3600e3) return Promise.resolve(cache[id]);
-    function ask(styles) {
-      var body = { mapType: 'roadmap', language: lang, region: 'TH' };
-      if (styles) body.styles = styles;
-      return DN.fetchJson('https://tile.googleapis.com/v1/createSession?key=' + encodeURIComponent(DN.S.gKey), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, 15000);
-    }
-    return ask(light ? LIGHT_STYLE : DARK_STYLE).catch(function (e) {
-      if (/HTTP 400/.test(e.message)) return ask(null).then(function (r) { r.unstyled = true; return r; });   // styles refused: plain map
-      throw e;
-    }).then(function (r) {
-      var c = DN.ls.get('gTileSess', {});
-      c[id] = { session: r.session, expiry: Number(r.expiry) || (Date.now() / 1000 + 86400), tileWidth: r.tileWidth || 256, unstyled: !!r.unstyled };
-      DN.ls.set('gTileSess', c);
-      return c[id];
+  var gFail = false, gjs = null, gjsLang = null;
+  function gFailWith(text) {
+    gFail = true;
+    DN.lastGoogleError = { at: Date.now(), host: 'maps.googleapis.com (Maps JavaScript API)', text: text };
+    DN.ls.set('lastGoogleError', DN.lastGoogleError);
+    DN.toast('Google map: ' + text.slice(0, 200) + ' — using OpenStreetMap', 9000);
+    DN.refreshTiles();
+  }
+  /** Loads the Maps JavaScript API once (the label language is fixed when it loads; a language change applies after a restart). */
+  function loadGoogleJs() {
+    if (window.google && google.maps && google.maps.Map) return Promise.resolve();
+    if (gjs) return gjs;
+    gjsLang = DN.S.voiceLang === 'th' ? 'th' : 'en';
+    gjs = new Promise(function (resolve, reject) {
+      var done = false;
+      window.__dnGmReady = function () { done = true; resolve(); };
+      // Google calls this when it refuses the key (not enabled for Maps JavaScript API, billing, restrictions…)
+      window.gm_authFailure = function () {
+        gFailWith('the key was refused for "Maps JavaScript API" — enable that API and allow the key to use it (Cloud Console → Credentials).');
+      };
+      var sc = document.createElement('script');
+      sc.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(DN.S.gKey) + '&v=weekly&language=' + gjsLang +
+        '&region=TH&callback=__dnGmReady&loading=async';
+      sc.async = true;
+      sc.onerror = function () { reject(new Error('could not load maps.googleapis.com (no internet?)')); };
+      document.head.appendChild(sc);
+      setTimeout(function () { if (!done) reject(new Error('Google Maps did not load within 20 s')); }, 20000);
     });
+    gjs.catch(function () { gjs = null; });
+    return gjs;
   }
   function osmTiles() {
     // OpenStreetMap's own tiles (light personal use), darkened with a CSS filter at night
@@ -427,29 +439,21 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
       key = '';
       if (!DN._warnedCarto) { DN._warnedCarto = true; setTimeout(function () { DN.toast('The CARTO map key field holds a Google key — not needed there. Put Google keys in "Google API key".', 7000); }, 1500); }
     }
-    var useG = !gFail && DN.useGoogle('tiles');
+    var useG = !gFail && DN.useGoogle('maps');
     var sig = light + '|' + key + '|' + useG + '|' + DN.S.voiceLang;
     if (shownStyle === sig && tiles) return;
     shownStyle = sig;
     document.body.classList.toggle('light', light);
     if (useG) {
-      gSession(light).then(function (ss) {
-        if (shownStyle !== sig) return;
-        var layer = L.tileLayer('https://tile.googleapis.com/v1/2dtiles/{z}/{x}/{y}?session=' + encodeURIComponent(ss.session) +
-          '&key=' + encodeURIComponent(DN.S.gKey), { maxZoom: 22, tileSize: ss.tileWidth || 256, attribution: 'Map data © Google', crossOrigin: true });
-        var ok = 0, bad = 0;
-        layer.on('tileload', function () { ok++; DN.gCount('tiles'); });
-        layer.on('tileerror', function () {
-          if (++bad >= 6 && !ok) { gFail = true; DN.toast('Google map tiles failed — is "Map Tiles API" enabled for your key? Using OpenStreetMap.', 7000); DN.refreshTiles(); }
-        });
-        showTiles(layer, !light && ss.unstyled ? 'gdark' : '');
+      loadGoogleJs().then(function () {
+        if (shownStyle !== sig || gFail) return;
+        var layer = L.gridLayer.googleMutant({ type: 'roadmap', styles: light ? LIGHT_STYLE : DARK_STYLE, maxZoom: 21,
+          attribution: 'Map data © Google' });
+        DN.gCount('maps');
+        showTiles(layer, '');
         shownProvider = 'google';
-      }, function (e) {
-        gFail = true;
-        DN.toast('Google map: ' + e.message.slice(0, 220) + ' — using OpenStreetMap (full reply: Settings → Map & Google)', 9000);
-        DN.refreshTiles();
-      });
-      if (!tiles) { showTiles(osmTiles(), 'osm'); shownProvider = 'osm'; }   // something to look at while the session loads
+      }, function (e) { gFailWith(e.message); });
+      if (!tiles) { showTiles(osmTiles(), 'osm'); shownProvider = 'osm'; }   // something to look at while Google loads
       return;
     }
     if (key) {
