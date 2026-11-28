@@ -70,9 +70,16 @@
       <div class="dp-batt"><span class="num" id="dp-range"></span><span class="dp-bat"><i id="dp-batbar"></i></span><b class="num" id="dp-soc">--</b><span class="pc">%</span></div>
     </div>
   </div>
+  <!-- left panel body: info cards (default) or the 3D road view (Settings → Left panel) -->
+  <div class="dp-info" id="dp-info">
+    <div class="dpi" id="dpi-next"></div>
+    <div class="dpi" id="dpi-arrive"></div>
+    <div class="dpi" id="dpi-cons"></div>
+    <div class="dpi" id="dpi-chg"></div>
+    <div class="np hidden" id="np"></div>
+  </div>
   <div class="dp-road"><canvas id="road"></canvas>
     <div class="dp-note">Road from map data · other traffic not shown</div></div>
-  <div class="np hidden" id="np"></div>
 </div>
 <div id="navcard" class="hidden">
   <div id="turncard" class="hidden"></div>
@@ -118,6 +125,7 @@
 <script src="js/scene3d.js"></script>
 <script src="js/media.js"></script>
 <script src="js/camera.js"></script>
+<script src="js/dpinfo.js"></script>
 <script src="js/dock.js"></script>
 </body>
 </html>

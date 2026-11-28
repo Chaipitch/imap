@@ -260,6 +260,35 @@ body.drive .dk-np { display: none !important; }
 .dp-road canvas { position: absolute; left: 0; top: 0; display: block; }
 .dp-note { position: absolute; left: 0; right: 0; bottom: 0.25rem; text-align: center; font-size: 0.6rem; color: var(--muted); opacity: 0.8; }
 
+/* left panel body: info cards (default) or the 3D road view */
+.dp-info { flex: 1; overflow-y: auto; padding: 0.2rem 0.6rem 0.6rem; -webkit-overflow-scrolling: touch; }
+body:not(.lp-road) .dp-road { display: none; }
+body.lp-road .dp-info { display: none; }
+.dpi { background: var(--panel); border-radius: var(--r); box-shadow: 0 2px 10px rgba(0,0,0,0.12); padding: 0.65rem 0.8rem; margin-bottom: 0.55rem; }
+.dpi:empty { display: none; }
+.dpi h5 { margin: 0 0 0.35rem; font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700;
+  display: flex; justify-content: space-between; }
+.dpi h5 button { color: var(--accent); font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+.dpi-next { display: flex; align-items: center; }
+.dpi-next svg { width: 3rem; height: 3rem; flex: none; margin-right: 0.6rem; color: var(--accent); }
+.dpi-big { font-size: 1.7rem; font-weight: 800; line-height: 1.05; }
+.dpi-sub { font-size: 0.85rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); grid-gap: 0.3rem; margin-top: 0.4rem; text-align: center; }
+.dpi-grid b { display: block; font-size: 1rem; }
+.dpi-grid span { font-size: 0.68rem; color: var(--muted); }
+.dpi-chg { display: flex; align-items: center; padding: 0.4rem 0; min-height: 2.8rem; }
+.dpi-chg + .dpi-chg { border-top: 1px solid var(--line); }
+.dpi-chg .ic { width: 2rem; height: 2rem; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: flex;
+  align-items: center; justify-content: center; font-size: 0.9rem; flex: none; margin-right: 0.55rem; }
+.dpi-chg .ic.ac { background: var(--warn); color: #1d1500; }
+.dpi-chg .t1 { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dpi-chg .t2 { font-size: 0.75rem; color: var(--muted); }
+/* in info mode the music card is the last card in the list (not an overlay) */
+body:not(.lp-road) .np { position: static; box-shadow: 0 2px 10px rgba(0,0,0,0.12); margin: 0; }
+/* the panel already shows arrival numbers: keep only the buttons in the map card */
+body.drive:not(.lp-road) #tripcard .trc-row, body.drive:not(.lp-road) #tripcard .trc-dest { display: none; }
+body.drive:not(.lp-road) #tripcard .btns { margin-top: 0; }
+
 /* music overlay: bottom of the left pane, only while a track is playing (or just paused) */
 .np { position: absolute; left: 0.6rem; right: 0.6rem; bottom: 0.6rem; z-index: 2; background: var(--panel); border-radius: var(--r);
   box-shadow: var(--shadow); padding: 0.65rem 0.75rem; }
@@ -365,3 +394,22 @@ code { font-size: 0.75rem; }
 /* OpenStreetMap tiles (used when there's no CARTO key): darken them for the dark theme, soften them for the light one */
 body.osm-tiles:not(.light) .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.88) saturate(0.6); }
 body.osm-tiles.light .leaflet-tile-pane { filter: saturate(0.55) brightness(1.03); }
+
+/* info cards: two columns so all of them fit on the 720 px screen without scrolling; music spans the width */
+body:not(.lp-road) .dp-info { display: grid; grid-template-columns: 1fr 1fr; grid-gap: 0.5rem; align-content: start; }
+body:not(.lp-road) .dp-info .dpi { margin-bottom: 0; min-width: 0; padding: 0.55rem 0.65rem; }
+body:not(.lp-road) #np { grid-column: 1 / -1; padding: 0.5rem 0.65rem; }
+body:not(.lp-road) .np-art { width: 3.2rem; height: 3.2rem; }
+body:not(.lp-road) .np-ctl { margin-top: 0.15rem; }
+body:not(.lp-road) .np-ctl button { height: 2.4rem; }
+.dpi h5 span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.dpi h5 > * + * { margin-left: 0.4rem; flex: none; }
+body:not(.lp-road) .dpi-big { font-size: 1.45rem; }
+body:not(.lp-road) .dpi-next svg { width: 2.4rem; height: 2.4rem; margin-right: 0.45rem; }
+body:not(.lp-road) .dpi-grid b { font-size: 0.92rem; }
+body:not(.lp-road) .dpi-chg { padding: 0.25rem 0; min-height: 2.3rem; }
+body:not(.lp-road) .dpi-chg .ic { width: 1.6rem; height: 1.6rem; font-size: 0.75rem; margin-right: 0.4rem; }
+body:not(.lp-road) .dpi-chg .t1 { font-size: 0.85rem; }
+body:not(.lp-road) .dpi-chg .t2 { font-size: 0.68rem; }
+body.drive:not(.lp-road) .dp-speed b { font-size: 3.6rem; }
+body.drive:not(.lp-road) .dp-top { padding-bottom: 0.1rem; }

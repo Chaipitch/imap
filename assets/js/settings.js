@@ -73,6 +73,7 @@
       '<div class="btns"><button class="btn" id="g-retry">Retry Google now</button></div></div>' +
 
       '<div class="card"><h3>🧭 Drive view & voice</h3>' + toggle('autoDrive', 'Switch to drive view when the car moves') + toggle('voiceOn', 'Spoken directions') +
+      '<div class="field"><label>Left panel while driving</label>' + seg('leftPanel', [['info', 'Info cards'], ['road', '3D road']]) + '</div>' +
       '<div class="field"><label>Road view style</label>' + seg('sceneStyle', [['auto', 'Match map'], ['light', 'Light'], ['dark', 'Dark']]) + '</div>' +
       '<div class="field"><label>Car colour in the road view</label>' + seg('carColor', [['blue', 'Blue'], ['white', 'White'], ['grey', 'Grey'], ['red', 'Red'], ['pink', 'Pink'], ['green', 'Green']]) + '</div>' +
       '<div class="field"><label>Voice language</label>' + seg('voiceLang', [['en', 'English'], ['th', 'ไทย']]) + '</div>' +
@@ -131,7 +132,8 @@
           var k = g.getAttribute('data-seg'), v = b.getAttribute('data-v'), patch = {};
           patch[k] = k === 'style' ? parseFloat(v) : v;
           DN.save(patch);
-          if (k === 'mapStyle' || k === 'voiceLang') DN.setMapStyle(DN.S.mapStyle);   // Google map labels follow the voice language
+          if (k === 'mapStyle' || k === 'voiceLang') DN.setMapStyle(DN.S.mapStyle);
+          if (k === 'leftPanel' && DN.applyLeftPanel) DN.applyLeftPanel();   // Google map labels follow the voice language
           if (k === 'style' && DN.onSettingsChanged) DN.onSettingsChanged();
           if (k === 'voiceLang' && DN.say) DN.say(v === 'th' ? 'ทดสอบเสียงนำทาง' : 'Voice guidance test');
           render();

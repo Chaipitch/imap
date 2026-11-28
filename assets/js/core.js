@@ -311,7 +311,7 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
     priceHome: 4.5, priceDc: 7.5, chargeAlert: 80, manualSoc: 80,
     tgToken: '', tgChat: '', cartoKey: '', tgLive: true, tgTrips: true, tgAlerts: true,
     mapStyle: 'auto', gKey: '', gSearch: true, gRoute: true, gTiles: true, gChargers: true, dockApps: [],
-    voiceOn: true, voiceLang: 'en', autoDrive: true, sceneStyle: 'auto', carColor: 'blue',
+    voiceOn: true, voiceLang: 'en', autoDrive: true, sceneStyle: 'auto', leftPanel: 'info', carColor: 'blue',
     camOnSignal: true, camLeft: '', camRight: '', sigLeft: '', sigRight: '', sigOn: 1, gearSpec: '', gearMap: ''
   };
   DN.loadSettings = function () {

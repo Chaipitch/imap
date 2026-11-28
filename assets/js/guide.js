@@ -109,6 +109,7 @@
     if (km < 1) { var m = km * 1000; m = m < 100 ? Math.round(m / 10) * 10 : Math.round(m / 50) * 50; return m + ' m'; }
     return (km < 10 ? km.toFixed(1) : Math.round(km)) + ' km';
   }
+  DN.distTxt = distTxt;
   function distWords(km, L) {
     if (km < 1) { var m = Math.max(50, Math.round(km * 1000 / 50) * 50); return T[L].inM.replace('{d}', m); }
     var k = Math.round(km * 2) / 2;

@@ -377,13 +377,24 @@
   function parseCharger(el) {
     var t = el.tags || {}, lat = el.lat != null ? el.lat : (el.center && el.center.lat), lng = el.lon != null ? el.lon : (el.center && el.center.lon);
     if (lat == null) return null;
-    var kw = 0, ccs = false, type2 = false, chademo = false;
-    Object.keys(t).forEach(function (k) {
-      if (/output$/.test(k) || k === 'maxpower') kw = Math.max(kw, kwOf(t[k]));
-      if (/^socket:(type2_combo|ccs|type2_cable_combo)/.test(k) && t[k] !== 'no') ccs = true;
-      if (/^socket:type2($|:)/.test(k) && t[k] !== 'no') type2 = true;
-      if (/^socket:chademo/.test(k) && t[k] !== 'no') chademo = true;
-    });
+    var kw = 0;
+    // a socket exists when its count tag (e.g. socket:type2_combo=2) is present and not "no"/"0";
+    // only if the count tag is missing does an :output tag alone count as evidence of the socket
+    function sock(names) {
+      return names.some(function (n) {
+        var v = t['socket:' + n];
+        if (v !== undefined) return v !== 'no' && v !== '0';
+        return t['socket:' + n + ':output'] !== undefined;
+      });
+    }
+    Object.keys(t).forEach(function (k) { if (/output$/.test(k) || k === 'maxpower') kw = Math.max(kw, kwOf(t[k])); });
+    var ccs = sock(['type2_combo', 'ccs', 'type2_cable_combo']), type2 = sock(['type2', 'type2_cable']), chademo = sock(['chademo']);
+    // the kW for a CCS2 charger is its CCS2 output when tagged (an AC socket's output shouldn't count)
+    if (ccs) { var ck = kwOf(t['socket:type2_combo:output'] || t['socket:ccs:output'] || ''); if (ck) kw = ck; }
+    else {   // no CCS socket: ignore CCS output tags when working out the power
+      kw = 0;
+      Object.keys(t).forEach(function (k) { if ((/output$/.test(k) || k === 'maxpower') && !/type2_combo|ccs/.test(k)) kw = Math.max(kw, kwOf(t[k])); });
+    }
     var dc = ccs || (!type2 && !chademo && kw >= 30);
     var sockets = [ccs ? 'CCS2' : '', type2 ? 'Type 2' : '', chademo ? 'CHAdeMO' : ''].filter(Boolean).join(' · ') || 'sockets unknown';
     return { id: el.type + el.id, lat: lat, lng: lng, dc: dc, kw: kw || (dc ? 0 : 7), kwKnown: kw > 0, sockets: sockets,
@@ -455,6 +466,7 @@
   function chargersOnRoute(P) {
     return merged(useGoogle('chargers') ? googleChargersAlong(P) : Promise.resolve([]), chargersAround(samplePts(P, 3), 1500));
   }
+  DN.chargersNear = function (c) { return chargersNear(c); };
   function chargersNear(c) {
     return merged(useGoogle('chargers') ? googleChargersNear(c) : Promise.resolve([]), chargersAround([c], 15000));
   }

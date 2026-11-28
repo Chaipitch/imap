@@ -389,6 +389,7 @@
     if (!DN.driveOn || document.hidden || now - lastDraw < 33) return;
     lastDraw = now;
     // the 3D scene (scene3d.js) takes over when WebGL works; this 2D drawing is the fallback
+    if (S().leftPanel !== 'road') return;   // info cards instead of the road view: nothing to draw
     if (DN.scene3d && DN.scene3d.ready) { try { DN.scene3d.frame(now); } catch (e) { console.error(e); DN.scene3d.fail(e); } return; }
     if (!W) resize();
     try { draw(now); } catch (e) { console.error(e); }

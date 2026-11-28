@@ -26,9 +26,12 @@ It's for personal use only: it gets sideloaded, it isn't published.
    (free 5,000), chargers 900. The 3D road view, speed limits and road name stay on OpenStreetMap/Photon (Google has
    no lane geometry for apps; its speed limits are for asset-tracking customers only). The energy/arrival-% model is always our own.
 8. **Tesla-like drive screen** (drive mode: automatic when moving, or ▶ Start), modelled on the owner's reference photo:
-   full-height left pane (30vw) = big speed, gear row (if mapped), speed limit, range + battery, the **3D road view** filling the rest,
-   and the **music card as an overlay at the bottom of the pane only while music plays** (and 2 min after a pause; the 3D camera lifts
-   the picture so the car stays visible above it). Over the map: one navigation card = turn (arrow, distance, street, lane arrows, "then")
+   full-height left pane (30vw) = big speed, gear row (if mapped), speed limit, range + battery, then (default, Settings `leftPanel`
+   = 'info') **info cards** in two columns (`dpinfo.js`): next direction · battery at destination (vs plan, ETA, km/time left, next
+   charging stop) · consumption (this trip kWh/100km, km, kWh, ฿, avg of last 10 trips, route plan) · 3 chargers nearby (Google +
+   OSM, refreshed every 5 km / 10 min, tap = go there) · now playing (full width, only while music plays / 2 min after pause).
+   `leftPanel` = 'road' shows the **3D road view** instead, with the music card as an overlay at its bottom (the 3D camera lifts the
+   picture so the car stays visible). In info mode the map's nav card shows only turn + buttons (no duplicate arrival numbers). Over the map: one navigation card = turn (arrow, distance, street, lane arrows, "then")
    + km left · time left · arrival time · arrival % (vs plan) + next charging stop + End trip / voice / Overview / Google Maps; with no
    route it's a "Where to?" button. Current road name at the bottom of the map. Dock is always dark. Map + road view default to 'auto'
    (light 06:00–18:30, dark otherwise). Keep all of these when changing the layout.
@@ -95,7 +98,8 @@ Done (builds; UI tested in headless Chromium with mock data):
   - `scene3d.js`: the 3D road view (see 8 above)
   - `media.js`: now-playing card + dock mini player
   - `camera.js`: signal handling, draggable camera window, car-API scanner UI
-  - `dock.js`: dock, app drawer, start-up (load order: core, route, trips, settings, guide, drive, three.min.js, scene3d, media, camera, dock)
+  - `dpinfo.js`: the left-panel info cards (see 8)
+  - `dock.js`: dock, app drawer, start-up (load order: core, route, trips, settings, guide, drive, three.min.js, scene3d, media, camera, dpinfo, dock)
   - The WebView may be old (Chrome ~70s): avoid `?.`, `??`, Array.flat, Object.fromEntries, CSS flex `gap`, `min()`/`clamp()` without a fallback.
 - `tools/ui_test.js`: `node tools/ui_test.js` → screenshots in out/ui with stubbed tiles/Photon/OSRM/Overpass (the sandbox blocks those hosts).
 
