@@ -13,26 +13,39 @@ function fakeRoute(wps) {
   const coords = [], legs = [];
   for (let w = 0; w < wps.length - 1; w++) {
     const a = wps[w], b = wps[w+1], km = hav(a, b) * 1.25, n = Math.max(4, Math.round(km / 0.5));
-    const dist = [], dur = []; let prev = null;
+    const dist = [], dur = [], maxspeed = []; let prev = null;
     for (let i = (w ? 1 : 0); i <= n; i++) {
       const f = i / n, wig = Math.sin(f * Math.PI * 3) * 0.04 * Math.sin(f * Math.PI);
       const p = [a[0] + (b[0]-a[0]) * f + wig, a[1] + (b[1]-a[1]) * f - wig];
       if (w && i === 1) prev = a;
       if (prev) { const d = hav(prev, p) * 1.2 * 1000; dist.push(d);
-        const kmDone = f * km, v = (kmDone < 12 || km - kmDone < 8) ? 38 : 92; dur.push(d / 1000 / v * 3600); }
+        const kmDone = f * km, v = (kmDone < 12 || km - kmDone < 8) ? 38 : 92; dur.push(d / 1000 / v * 3600);
+        maxspeed.push(v > 50 ? { speed: 90, unit: 'km/h' } : { speed: 50, unit: 'km/h' }); }
       coords.push([p[1], p[0]]); prev = p;
     }
-    legs.push({ annotation: { distance: dist, duration: dur } });
+    // manoeuvres: a few turns near the start of each leg, then arrive
+    const legPts = coords.slice(coords.length - (w ? n : n + 1));
+    const at = k => ({ location: legPts[Math.min(legPts.length - 1, k)] });
+    const names = ['Rama IV Road', 'Sukhumvit Road', 'Bang Na-Trat Highway', 'Motorway 7'];
+    const steps = [{ maneuver: Object.assign(at(0), { type: 'depart' }), name: 'Ratchadamri Road', intersections: [{}] },
+      { maneuver: Object.assign(at(1), { type: 'turn', modifier: 'right' }), name: names[0], intersections: [{ lanes: [
+        { indications: ['left'], valid: false }, { indications: ['straight'], valid: false }, { indications: ['straight', 'right'], valid: true }, { indications: ['right'], valid: true }] }] },
+      { maneuver: Object.assign(at(4), { type: 'turn', modifier: 'left' }), name: names[1], intersections: [{}] },
+      { maneuver: Object.assign(at(9), { type: 'fork', modifier: 'slight right' }), name: '', ref: names[2], intersections: [{}] },
+      { maneuver: Object.assign(at(30), { type: 'on ramp', modifier: 'slight left' }), name: names[3], intersections: [{ lanes: [
+        { indications: ['slight left'], valid: true }, { indications: ['straight'], valid: false }, { indications: ['straight'], valid: false }] }] },
+      { maneuver: Object.assign(at(legPts.length - 1), { type: 'arrive' }), name: '', intersections: [{}] }];
+    legs.push({ annotation: { distance: dist, duration: dur, maxspeed }, steps });
   }
   return { code: 'Ok', routes: [{ geometry: { coordinates: coords }, legs, duration: 1, distance: 1 }] };
 }
 const PLACES = { khon: ['Khon Kaen', 'Mueang Khon Kaen, Khon Kaen', 16.4322, 102.8236], patt: ['Pattaya Beach', 'Bang Lamung, Chonburi', 12.9276, 100.8771],
   cent: ['CentralWorld', 'Ratchaprasong, Pathum Wan, Bangkok', 13.7466, 100.5393] };
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
   const errors = [];
   async function newPage(vp, query) {
-    const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 1, hasTouch: true });
+    const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 1, hasTouch: true, permissions: ['camera'] });
     const page = await ctx.newPage();
     page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.type() + ': ' + m.text()); });
     page.on('pageerror', e => errors.push('pageerror: ' + e.message));
@@ -90,16 +103,32 @@ const PLACES = { khon: ['Khon Kaen', 'Mueang Khon Kaen, Khon Kaen', 16.4322, 102
   await p.click('#f-style'); await p.click('[data-tab=route]'); await p.click('#f-chargers'); await p.waitForTimeout(800); await shot(p, '11_light_nearby');
   console.log('BACK', await p.evaluate(() => [window.onBack(), window.onBack(), window.onBack()]));
 
-  // simulated drive along the route
-  p = await newPage({ width: 1920, height: 720 }, '?sim=6000');
-  await p.evaluate(() => DN.save({ mapStyle: 'dark' })); await p.evaluate(() => DN.setMapStyle('dark'));
+  // simulated drive along the route: drive screen, turn card, voice, camera on signal
+  p = await newPage({ width: 1920, height: 720 }, '?sim=240');
+  await p.evaluate(() => { DN.save({ mapStyle: 'dark' }); DN.setMapStyle('dark'); });
   await p.fill('#q', 'patt'); await p.waitForTimeout(900); await p.click('#results .item'); await p.waitForTimeout(1500);
-  await p.evaluate(() => DN.follow(true)); await p.waitForTimeout(6000); await shot(p, '12_drive');
-  console.log('DRIVE', await p.evaluate(() => document.querySelector('#drive-inner').innerText.replace(/\n/g, ' | ')));
+  await p.click('#p-start'); await p.waitForTimeout(6500); await shot(p, '12_drive');
+  console.log('TURN', await p.evaluate(() => document.querySelector('#turncard').innerText.replace(/\n/g, ' | ')));
+  console.log('TRIP', await p.evaluate(() => document.querySelector('#tripcard').innerText.replace(/\n/g, ' | ')));
+  await p.evaluate(() => DN.mockSignal('left', 5000)); await p.waitForTimeout(1500); await shot(p, '13_signal_camera');
+  await p.evaluate(() => { const w = document.querySelector('#camwin'); const r = w.getBoundingClientRect();
+    const ev = (t, x, y) => new MouseEvent(t, { bubbles: true, clientX: x, clientY: y });
+    w.querySelector('.cam-bar').dispatchEvent(ev('mousedown', r.left + 40, r.top + 15)); window.dispatchEvent(ev('mousemove', r.left + 640, r.top + 215)); window.dispatchEvent(ev('mouseup', 0, 0)); });
+  await p.waitForTimeout(300); await shot(p, '14_camera_dragged');
+  await p.waitForTimeout(7000);
+  console.log('CAM after signal off hidden:', await p.evaluate(() => document.querySelector('#camwin').classList.contains('hidden')));
+  console.log('SPOKEN', JSON.stringify(await p.evaluate(() => DN.spoken || [])));
+  await p.evaluate(() => { DN.save({ autoDrive: false }); DN.setDrive(false); DN.showTab('settings'); });
+  await p.waitForTimeout(300);
+  await p.click('#scan'); await p.waitForTimeout(200); await p.click('#scan'); await p.waitForTimeout(200);
+  await p.evaluate(() => { const e = document.querySelector('#scan-out'); e.scrollIntoView(); });
+  await p.waitForTimeout(200); await shot(p, '15_scan');
 
   // smaller density and portrait
-  p = await newPage({ width: 1280, height: 480 }); await p.fill('#q', 'khon'); await p.waitForTimeout(900); await p.click('#results .item'); await p.waitForTimeout(1500); await shot(p, '13_1280x480');
-  p = await newPage({ width: 720, height: 1280 }); await p.fill('#q', 'khon'); await p.waitForTimeout(900); await p.click('#results .item'); await p.waitForTimeout(1500); await shot(p, '14_portrait');
+  p = await newPage({ width: 1280, height: 480 }, '?sim=240'); await p.fill('#q', 'khon'); await p.waitForTimeout(900); await p.click('#results .item'); await p.waitForTimeout(1500);
+  await shot(p, '16_1280x480'); await p.click('#p-start'); await p.waitForTimeout(4000); await shot(p, '17_1280x480_drive');
+  p = await newPage({ width: 720, height: 1280 }, '?sim=240'); await p.fill('#q', 'khon'); await p.waitForTimeout(900); await p.click('#results .item'); await p.waitForTimeout(1500);
+  await shot(p, '18_portrait'); await p.click('#p-start'); await p.waitForTimeout(4000); await shot(p, '19_portrait_drive');
   console.log('ERRORS', JSON.stringify(errors, null, 1));
   await browser.close();
 })();

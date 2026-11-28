@@ -46,9 +46,11 @@
       cumKm.push(cumKm[i] + km); cumMin.push(cumMin[i] + min); cumKwh.push(cumKwh[i] + kwh);
     }
     return { pts: R.pts, cumKm: cumKm, cumMin: cumMin, cumKwh: cumKwh, legEnds: R.legEnds, provider: R.provider,
+      steps: R.steps || [], maxspd: R.seg.map(function (g) { return g.maxspeed || 0; }),
       totKm: cumKm[n - 1], totMin: cumMin[n - 1], totKwh: cumKwh[n - 1] };
   }
 
+  DN.chargeMinutes = function (a, b, c) { return chargeMinutes(a, b, c); };
   /** DC average ≈ 0.75 × peak below 80 %, 0.35 × peak above. AC flat at min(charger, 7 kW). */
   function chargeMinutes(from, to, ch) {
     if (!(to > from)) return 0;
@@ -91,7 +93,20 @@
   // =====================================================================
   // Providers
   // =====================================================================
-  function useGoogle(kind) { var s = S(); return !!(s.gKey && s.gKey.length > 20 && (kind === 'search' ? s.gSearch : s.gRoute)); }
+  /** Monthly Google call counter: above GLIMIT calls of a kind, fall back to the free services. */
+  var GLIMIT = 4500;
+  function gMonth() { var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1); }
+  DN.gUsage = function () {
+    var u = DN.ls.get('gUsage', {});
+    if (u.month !== gMonth()) u = { month: gMonth(), search: 0, route: 0 };
+    return u;
+  };
+  function gCount(kind) { var u = DN.gUsage(); u[kind] = (u[kind] || 0) + 1; DN.ls.set('gUsage', u); }
+  function useGoogle(kind) {
+    var s = S();
+    if (!(s.gKey && s.gKey.length > 20 && (kind === 'search' ? s.gSearch : s.gRoute))) return false;
+    return (DN.gUsage()[kind] || 0) < GLIMIT;
+  }
 
   function decodePolyline(str) {
     var i = 0, lat = 0, lng = 0, out = [];
@@ -111,20 +126,24 @@
   function osrmRoute(wps) {
     var coords = wps.map(function (p) { return p[1].toFixed(6) + ',' + p[0].toFixed(6); }).join(';');
     var url = 'https://router.project-osrm.org/route/v1/driving/' + coords +
-      '?overview=full&geometries=geojson&annotations=distance,duration&steps=false';
+      '?overview=full&geometries=geojson&annotations=distance,duration,maxspeed&steps=true';
     return DN.fetchJson(url, {}, 25000).then(function (j) {
       if (j.code !== 'Ok' || !j.routes || !j.routes.length) throw new Error('No route found (' + (j.code || '?') + ')');
       var r = j.routes[0];
       var pts = r.geometry.coordinates.map(function (c) { return [c[1], c[0]]; });
-      var dist = [], dur = [], legEnds = [], acc = 0;
+      var dist = [], dur = [], mx = [], legEnds = [], acc = 0;
       r.legs.forEach(function (lg) {
         var a = lg.annotation || {};
         dist = dist.concat(a.distance || []); dur = dur.concat(a.duration || []);
+        (a.distance || []).forEach(function (x, i) {
+          var m = a.maxspeed && a.maxspeed[i];
+          mx.push(m && m.speed ? (m.unit === 'mph' ? Math.round(m.speed * 1.609) : m.speed) : 0);
+        });
         acc += (a.distance || []).length; legEnds.push(acc);
       });
       var seg = [];
       if (dist.length === pts.length - 1) {
-        for (var i = 0; i < dist.length; i++) seg.push({ km: dist[i] / 1000, min: dur[i] / 60 });
+        for (var i = 0; i < dist.length; i++) seg.push({ km: dist[i] / 1000, min: dur[i] / 60, maxspeed: mx[i] || 0 });
       } else { // fall back: spread the total duration by distance
         var tot = 0, d = [];
         for (var k = 0; k < pts.length - 1; k++) { d.push(DN.hav(pts[k], pts[k + 1])); tot += d[k]; }
@@ -132,8 +151,37 @@
         legEnds = legEndsByNearest(pts, wps);
       }
       legEnds[legEnds.length - 1] = pts.length - 1;
-      return { pts: pts, seg: seg, legEnds: legEnds, provider: 'OSRM · no live traffic' };
+      return { pts: pts, seg: seg, legEnds: legEnds, provider: 'OSRM · no live traffic', steps: osrmSteps(r, pts) };
     });
+  }
+
+  /** Index of the route point nearest to p, searching forward from `from`. */
+  function nearestFwd(pts, p, from) {
+    var best = from, bd = 1e18, c = Math.cos(p[0] * Math.PI / 180);
+    for (var i = from; i < pts.length; i++) {
+      var dy = pts[i][0] - p[0], dx = (pts[i][1] - p[1]) * c, d = dx * dx + dy * dy;
+      if (d < bd) { bd = d; best = i; }
+      if (d > bd * 400 && d > 4e-4 && i - best > 400) break;   // far past the best match
+    }
+    return best;
+  }
+  DN.nearestFwd = nearestFwd;
+
+  /** OSRM steps → [{idx, type, mod, name, ref, exit, lanes:[{ind,valid}], cls, leg, final}] */
+  function osrmSteps(r, pts) {
+    var out = [], from = 0, nLegs = r.legs.length;
+    r.legs.forEach(function (lg, li) {
+      (lg.steps || []).forEach(function (st) {
+        var m = st.maneuver || {};
+        if (!m.location) return;
+        var idx = nearestFwd(pts, [m.location[1], m.location[0]], from); from = idx;
+        var it = (st.intersections || [])[0] || {};
+        out.push({ idx: idx, type: m.type, mod: m.modifier || '', name: st.name || '', ref: st.ref || '', exit: m.exit,
+          lanes: (it.lanes || []).map(function (l) { return { ind: l.indications || [], valid: !!l.valid }; }),
+          cls: it.classes || [], leg: li, final: m.type === 'arrive' && li === nLegs - 1 });
+      });
+    });
+    return out;
   }
 
   function legEndsByNearest(pts, wps) {
@@ -146,25 +194,35 @@
     return out;
   }
 
+  var GMAN = { TURN_LEFT: ['turn', 'left'], TURN_RIGHT: ['turn', 'right'], TURN_SLIGHT_LEFT: ['turn', 'slight left'],
+    TURN_SLIGHT_RIGHT: ['turn', 'slight right'], TURN_SHARP_LEFT: ['turn', 'sharp left'], TURN_SHARP_RIGHT: ['turn', 'sharp right'],
+    UTURN_LEFT: ['turn', 'uturn'], UTURN_RIGHT: ['turn', 'uturn'], STRAIGHT: ['continue', 'straight'], RAMP_LEFT: ['off ramp', 'slight left'],
+    RAMP_RIGHT: ['off ramp', 'slight right'], MERGE: ['merge', 'straight'], FORK_LEFT: ['fork', 'slight left'], FORK_RIGHT: ['fork', 'slight right'],
+    ROUNDABOUT_LEFT: ['roundabout', 'left'], ROUNDABOUT_RIGHT: ['roundabout', 'right'], FERRY: ['notification', 'straight'] };
+
   /** Google Routes API (traffic-aware). Per-step static durations drive the energy model, traffic durations the ETA. */
   function googleRoute(wps) {
     var ll = function (p) { return { location: { latLng: { latitude: p[0], longitude: p[1] } } }; };
     var body = { origin: ll(wps[0]), destination: ll(wps[wps.length - 1]), intermediates: wps.slice(1, -1).map(ll),
-      travelMode: 'DRIVE', routingPreference: 'TRAFFIC_AWARE', languageCode: 'en', units: 'METRIC' };
+      travelMode: 'DRIVE', routingPreference: 'TRAFFIC_AWARE', languageCode: S().voiceLang === 'th' ? 'th' : 'en', units: 'METRIC' };
+    gCount('route');
     return DN.fetchJson('https://routes.googleapis.com/directions/v2:computeRoutes', {
       method: 'POST', body: JSON.stringify(body),
       headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': S().gKey,
         'X-Goog-FieldMask': 'routes.legs.duration,routes.legs.staticDuration,routes.legs.steps.distanceMeters,' +
-          'routes.legs.steps.staticDuration,routes.legs.steps.polyline.encodedPolyline' }
+          'routes.legs.steps.staticDuration,routes.legs.steps.polyline.encodedPolyline,routes.legs.steps.navigationInstruction' }
     }, 25000).then(function (j) {
       if (!j.routes || !j.routes.length) throw new Error('Google: no route');
-      var pts = [], seg = [], legEnds = [];
-      j.routes[0].legs.forEach(function (lg) {
+      var pts = [], seg = [], legEnds = [], steps = [], nLegs = j.routes[0].legs.length;
+      j.routes[0].legs.forEach(function (lg, li) {
         var traffic = parseFloat(lg.duration) / Math.max(1, parseFloat(lg.staticDuration || lg.duration));
         (lg.steps || []).forEach(function (st) {
           var p = decodePolyline((st.polyline && st.polyline.encodedPolyline) || '');
           if (p.length < 2) return;
           if (!pts.length) pts.push(p[0]);          // each step starts where the previous one ended
+          var ni = st.navigationInstruction || {}, gm = GMAN[ni.maneuver] || ['continue', 'straight'];
+          if (ni.maneuver && ni.maneuver !== 'DEPART' && ni.maneuver !== 'NAME_CHANGE')
+            steps.push({ idx: pts.length - 1, type: gm[0], mod: gm[1], name: '', text: ni.instructions || '', lanes: [], cls: [], leg: li });
           var prev = pts[pts.length - 1], d = [], tot = 0;
           for (var j = 1; j < p.length; j++) { var x = DN.hav(prev, p[j]); d.push(x); tot += x; prev = p[j]; pts.push(p[j]); }
           var km = (st.distanceMeters || 0) / 1000, smin = parseFloat(st.staticDuration || '0') / 60;
@@ -174,9 +232,10 @@
           });
         });
         legEnds.push(pts.length - 1);
+        steps.push({ idx: pts.length - 1, type: 'arrive', mod: '', name: '', lanes: [], cls: [], leg: li, final: li === nLegs - 1 });
       });
       if (pts.length < 2) throw new Error('Google: empty route');
-      return { pts: pts, seg: seg, legEnds: legEnds, provider: 'Google · live traffic' };
+      return { pts: pts, seg: seg, legEnds: legEnds, provider: 'Google · live traffic', steps: steps };
     });
   }
 
@@ -205,7 +264,8 @@
     return DN.fetchJson(url, {}, 12000).then(function (j) { return (j.features || []).map(placeFromPhoton); });
   }
   function googleSearch(q, near) {
-    var body = { textQuery: q, maxResultCount: 8 };
+    var body = { textQuery: q, maxResultCount: 8, languageCode: S().voiceLang === 'th' ? 'th' : 'en' };
+    gCount('search');
     if (near) body.locationBias = { circle: { center: { latitude: near[0], longitude: near[1] }, radius: 50000 } };
     return DN.fetchJson('https://places.googleapis.com/v1/places:searchText', {
       method: 'POST', body: JSON.stringify(body),
@@ -280,13 +340,15 @@
   }
   var doSearch = DN.debounce(function () {
     var q = qEl.value.trim(), my = ++seq;
-    if (q.length < 2) { showSuggestions(); return; }
+    if (q.length < (useGoogle('search') ? 3 : 2)) { showSuggestions(); return; }
     resEl.innerHTML = '<div class="muted" style="padding:0.5rem"><span class="spinner"></span>Searching…</div>';
     search(q).then(function (list) { if (my === seq) renderPlaces(list); }, function (e) {
       if (my === seq) resEl.innerHTML = '<div class="warnbox">Search failed — check the internet connection. (' + esc(e.message) + ')</div>';
     });
   }, 380);
-  qEl.addEventListener('input', function () { $('#qclear').classList.toggle('hidden', !qEl.value); doSearch(); });
+  var doSearchSlow = DN.debounce(function () { doSearch(); }, 500);   // Google bills per call: wait for a pause in typing
+  qEl.addEventListener('input', function () { $('#qclear').classList.toggle('hidden', !qEl.value); if (useGoogle('search')) doSearchSlow(); else doSearch(); });
+  qEl.addEventListener('keydown', function (e) { if (e.keyCode === 13) { qEl.blur(); doSearch(); } });
   qEl.addEventListener('focus', function () { if (!qEl.value) showSuggestions(); DN.follow(false); });
   $('#qclear').addEventListener('click', function () { qEl.value = ''; $('#qclear').classList.add('hidden'); showSuggestions(); qEl.focus(); });
 
@@ -413,10 +475,12 @@
   }
   DN.setDest = setDest;
 
+  DN.clearPlan = function () { DN.backStack = DN.backStack.filter(function (f) { return f !== clearPlan; }); clearPlan(); };
   function clearPlan() {
     DN.dest = null; DN.plan = null; manualStops = []; routeChargers = null;
     layers.clearLayers(); chgLayer.clearLayers();
-    $('#plan').innerHTML = ''; $('#drive').classList.add('hidden');
+    $('#plan').innerHTML = ''; DN.live = null;
+    if (DN.onPlanCleared) DN.onPlanCleared();
     showSuggestions();
   }
 
@@ -466,6 +530,7 @@
       if (routeChargers) snap(res.P, routeChargers);
       draw(!opts.quiet);
       renderPlan();
+      if (DN.onPlan) DN.onPlan(opts.quiet);
     }, function (e) {
       if (my !== planSeq) return;
       $('#plan').innerHTML = '<div class="card"><div class="warnbox">Routing failed: ' + esc(e.message) + '</div>' +
@@ -580,10 +645,10 @@
       spark(P, pl.stops) + socInput +
       (pl.warn ? '<div class="warnbox">' + esc(pl.warn) + '</div>' : '') +
       (pl.arrive < S().reserve && !pl.warn ? '<div class="warnbox">Arrival is below your ' + S().reserve + '% reserve.</div>' : '') +
-      '<div class="btns"><button class="btn primary" id="p-nav">Navigate</button>' +
+      '<div class="btns"><button class="btn primary" id="p-start">▶ Start</button>' +
       '<button class="btn" id="p-chg">' + (routeChargers ? 'Chargers ✓' : 'Chargers on route') + '</button>' +
       '<button class="btn" id="p-clear">Clear</button></div>' +
-      '<div class="small muted" style="margin-top:0.5rem">Route: ' + esc(P.provider) + ' · model ×' + DN.calib().factor.toFixed(2) +
+      '<div class="small muted" style="margin-top:0.5rem"><a href="#" id="p-nav" style="color:var(--accent)">Open in Google Maps</a> · Route: ' + esc(P.provider) + ' · model ×' + DN.calib().factor.toFixed(2) +
       ' (calibrated) × style ' + Number(S().style).toFixed(2) + ' · ≈ ฿' + fmt(tripCost, 0) + ' at home rate</div></div>';
     if (pl.stops.length) {
       html += '<div class="card"><div class="row between"><h3>Charging stops</h3>' +
@@ -600,7 +665,8 @@
     el.innerHTML = html;
     $('#p-fav').onclick = function () { toggleFav(d); renderPlan(); };
     $('#p-clear').onclick = function () { DN.backStack = DN.backStack.filter(function (f) { return f !== clearPlan; }); clearPlan(); };
-    $('#p-nav').onclick = navigateNext;
+    $('#p-nav').onclick = function (e) { e.preventDefault(); navigateNext(); };
+    $('#p-start').onclick = function () { if (DN.startDrive) DN.startDrive(); };
     $('#p-chg').onclick = function () {
       if (routeChargers) { map.fitBounds(L.latLngBounds(P.pts), DN.fitOpts()); return; }
       this.innerHTML = '<span class="spinner"></span>Loading';
@@ -617,6 +683,7 @@
     });
   }
 
+  DN.navigateNext = function () { navigateNext(); };
   function navigateNext() {
     var pl = DN.plan, t = live.state();
     var next = pl.stops.filter(function (s, i) { return t.leg <= i; })[0];
@@ -649,9 +716,10 @@
     return { reset: reset, project: project, state: function () { return st; } };
   })();
 
+  /** Live progress along the plan → DN.live (rendered by drive.js / guide.js). */
   DN.hooks.tel.push(function (t) {
-    var pl = DN.plan, box = $('#drive');
-    if (!pl || !ok(t.lat)) { box.classList.add('hidden'); return; }
+    var pl = DN.plan;
+    if (!pl || !ok(t.lat)) { DN.live = null; return; }
     var P = pl.P, cap = S().capacity, pr = live.project(P, [t.lat, t.lng]), i = pr.idx;
     var f = pr.f, n = P.pts.length;
     var at = function (arr) { return i < n - 1 ? arr[i] + (arr[i + 1] - arr[i]) * f : arr[n - 1]; };
@@ -666,21 +734,11 @@
       var tgt = Math.max(cur, s.target); chMin += chargeMinutes(cur, tgt, s); cur = tgt;
     });
     cur -= (P.totKwh - e0) / cap * 100;
-    var planned = at(P.soc), delta = soc - planned;
-    var eta = Date.now() + (remMin + chMin) * 60e3;
-    var next = pl.stops[st.leg];
-    var nextTxt = next ? '<div class="cell"><b class="num">' + fmt(P.cumKm[P.legEnds[st.leg]] - kmDone, 0) + ' km</b><span>to ⚡ ' + esc(next.name).slice(0, 22) + '</span></div>' : '';
-    var moving = (t.speed || 0) > 3 || t.moving;
-    box.classList.toggle('hidden', !moving && kmDone < 0.2 && !t.trip);
-    var html =
-      '<div class="cell"><b class="num">' + fmt(remKm, remKm < 10 ? 1 : 0) + ' km</b><span>remaining</span></div>' +
-      '<div class="cell"><b class="num">' + DN.clock(eta) + '</b><span>arrival</span></div>' +
-      '<div class="cell"><b class="num ' + DN.socClass(cur) + '">' + Math.round(cur) + '%</b><span>at destination</span></div>' +
-      '<div class="cell"><b class="num ' + (delta >= 0 ? 'soc-good' : delta > -5 ? 'soc-warn' : 'soc-bad') + '">' + (delta >= 0 ? '+' : '') + fmt(delta, 1) + '%</b><span>vs plan</span></div>' +
-      nextTxt + (st.off > 0.15 ? '<div class="cell"><b class="num soc-warn">' + fmt(st.off * 1000, 0) + ' m</b><span>off route</span></div>' : '') +
-      '<button class="btn primary" id="d-nav">Navigate</button>';
-    var inner = $('#drive-inner');
-    if (inner._html !== html) { inner._html = html; inner.innerHTML = html; $('#d-nav').onclick = navigateNext; }
+    var moving = (t.speed || 0) > 3 || !!t.moving;
+    DN.live = { idx: i, f: f, kmDone: kmDone, remKm: remKm, remMin: remMin + chMin, chMin: chMin,
+      eta: Date.now() + (remMin + chMin) * 60e3, arrive: cur, delta: soc - at(P.soc), leg: st.leg, off: st.off,
+      nextStop: pl.stops[st.leg] || null, nextStopKm: pl.stops[st.leg] ? P.cumKm[P.legEnds[st.leg]] - kmDone : NaN,
+      maxspeed: P.maxspd[Math.min(i, P.maxspd.length - 1)] || 0, moving: moving };
 
     // automatic re-route: > 300 m off the line for 3 fixes, at most once a minute
     if (st.off > 0.3 && moving) st.offCount++; else st.offCount = 0;
@@ -688,6 +746,7 @@
       st.lastReroute = Date.now(); st.offCount = 0;
       var keep = pl.stops.slice(st.leg).map(function (s) { var o = Object.assign({}, s); delete o.arrive; delete o.target; return o; });
       DN.toast('Off route — re-routing…');
+      if (DN.say) DN.say(S().voiceLang === 'th' ? 'กำลังคำนวณเส้นทางใหม่' : 'Rerouting');
       plan({ from: [t.lat, t.lng], fixed: keep, quiet: true });
     }
     if (remKm < 0.15 && !st.arrived) { st.arrived = true; DN.toast('🏁 You have arrived at ' + DN.dest.name + ' with ' + Math.round(soc) + '%'); }

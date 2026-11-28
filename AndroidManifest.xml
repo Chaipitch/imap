@@ -13,6 +13,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-permission android:name="android.permission.BYDAUTO_LIGHT_GET" />
+    <uses-permission android:name="android.permission.BYDAUTO_LIGHT_COMMON" />
+    <uses-permission android:name="android.permission.BYDAUTO_RADAR_GET" />
+    <uses-permission android:name="android.permission.BYDAUTO_PANORAMA_GET" />
+    <uses-permission android:name="android.permission.BYDAUTO_INSTRUMENT_GET" />
 
     <!-- BYD DiLink vehicle data permissions (protectionLevel=normal on DiLink 3) -->
     <uses-permission android:name="android.permission.BYDAUTO_STATISTIC_GET" />
@@ -56,6 +63,14 @@
         </activity>
 
         <service android:name=".TripService" android:exported="false" />
+
+        <!-- Only used so the user can grant "Notification access", which lets us read the now-playing song. -->
+        <service android:name=".MediaListener" android:label="Dolphin Nav music info"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
 
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>

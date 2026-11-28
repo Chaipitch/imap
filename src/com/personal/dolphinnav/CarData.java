@@ -179,6 +179,112 @@ public class CarData {
         return o;
     }
 
+    // ---------------- configurable reads (turn signals, gear) + deep scan ----------------
+
+    /**
+     * Reads a value from a spec "fully.qualified.Class#method" or "fully.qualified.Class#method:ARG"
+     * (ARG = int passed to method(int)). Returns NaN if anything fails; booleans read as 0/1.
+     */
+    public synchronized double spec(String spec) {
+        if (spec == null || spec.indexOf('#') < 0) return Double.NaN;
+        String cls = spec.substring(0, spec.indexOf('#')), rest = spec.substring(spec.indexOf('#') + 1).trim();
+        Object dev = device(cls.trim());
+        if (dev == null) return Double.NaN;
+        try {
+            Object v;
+            int colon = rest.indexOf(':');
+            if (colon > 0) {
+                int arg = Integer.parseInt(rest.substring(colon + 1).trim());
+                String name = rest.substring(0, colon).trim(), key = cls + "#" + name + "(int)";
+                Method m = methods.get(key);
+                if (m == null) { m = dev.getClass().getMethod(name, int.class); methods.put(key, m); }
+                v = m.invoke(dev, arg);
+            } else {
+                String key = cls + "#" + rest;
+                Method m = methods.get(key);
+                if (m == null) { m = dev.getClass().getMethod(rest); methods.put(key, m); }
+                v = m.invoke(dev);
+            }
+            if (v instanceof Number) return ((Number) v).doubleValue();
+            if (v instanceof Boolean) return ((Boolean) v) ? 1 : 0;
+        } catch (Throwable ignored) { }
+        return Double.NaN;
+    }
+
+    /** Guessed BYD device classes. Names are unverified; the scan shows which exist on this firmware. */
+    static final String[] SCAN = {
+        "statistic.BYDAutoStatisticDevice", "speed.BYDAutoSpeedDevice", "light.BYDAutoLightDevice",
+        "bodywork.BYDAutoBodyworkDevice", "gearbox.BYDAutoGearboxDevice", "radar.BYDAutoRadarDevice",
+        "panorama.BYDAutoPanoramaDevice", "instrument.BYDAutoInstrumentDevice", "energy.BYDAutoEnergyDevice",
+        "charging.BYDAutoChargingDevice", "ac.BYDAutoAcDevice", "engine.BYDAutoEngineDevice",
+        "safetybelt.BYDAutoSafetyBeltDevice", "adas.BYDAutoAdasDevice", "sensor.BYDAutoSensorDevice"};
+
+    private static boolean readOnlyName(String n) {
+        String l = n.toLowerCase(java.util.Locale.US);
+        if (!(l.startsWith("get") || l.startsWith("is"))) return false;
+        return !(l.contains("set") || l.contains("start") || l.contains("open") || l.contains("send") || l.contains("register")
+            || l.contains("instance") || l.contains("listener") || l.equals("getclass"));
+    }
+
+    /**
+     * For each class that exists: values of its no-arg getters, names of its getX(int) methods and its int constants.
+     * Read-only: only methods named get or is are called (setters are never touched).
+     */
+    public synchronized JSONObject scan() {
+        JSONObject out = new JSONObject();
+        JSONArray arr = new JSONArray();
+        for (String short_ : SCAN) {
+            String cls = "android.hardware.bydauto." + short_;
+            JSONObject c = new JSONObject();
+            try {
+                c.put("name", cls);
+                Class<?> k;
+                try { k = Class.forName(cls); } catch (Throwable e) { c.put("found", false); arr.put(c); continue; }
+                c.put("found", true);
+                Object dev = device(cls);
+                if (dev == null) c.put("error", "no instance");
+                JSONArray vals = new JSONArray(), intMethods = new JSONArray();
+                Method[] ms = k.getMethods();
+                java.util.Arrays.sort(ms, new java.util.Comparator<Method>() {
+                    @Override public int compare(Method a, Method b) { return a.getName().compareTo(b.getName()); }
+                });
+                int n = 0;
+                for (Method m : ms) {
+                    if (java.lang.reflect.Modifier.isStatic(m.getModifiers()) || !readOnlyName(m.getName())) continue;
+                    Class<?> r = m.getReturnType();
+                    boolean simple = r.isPrimitive() && r != void.class;
+                    if (!simple) continue;
+                    Class<?>[] pt = m.getParameterTypes();
+                    if (pt.length == 1 && pt[0] == int.class) { intMethods.put(m.getName()); continue; }
+                    if (pt.length != 0 || dev == null || n++ > 120) continue;
+                    JSONObject row = new JSONObject().put("m", m.getName());
+                    try {
+                        Object v = m.invoke(dev);
+                        if (v instanceof Boolean) row.put("v", ((Boolean) v) ? 1 : 0);
+                        else row.put("v", v);
+                    } catch (Throwable e) {
+                        Throwable t = e.getCause() != null ? e.getCause() : e;
+                        row.put("e", t.getClass().getSimpleName());
+                    }
+                    vals.put(row);
+                }
+                c.put("values", vals).put("intMethods", intMethods);
+                JSONObject consts = new JSONObject();
+                int nc = 0;
+                for (java.lang.reflect.Field f : k.getFields()) {
+                    int mod = f.getModifiers();
+                    if (java.lang.reflect.Modifier.isStatic(mod) && f.getType() == int.class && nc++ < 250) {
+                        try { consts.put(f.getName(), f.getInt(null)); } catch (Throwable ignored) { }
+                    }
+                }
+                c.put("constants", consts);
+            } catch (Exception ignored) { }
+            arr.put(c);
+        }
+        try { out.put("classes", arr); } catch (Exception ignored) { }
+        return out;
+    }
+
     static String sysprop(String key) {
         try {
             Class<?> c = Class.forName("android.os.SystemProperties");

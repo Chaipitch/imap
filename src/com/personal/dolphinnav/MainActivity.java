@@ -19,6 +19,11 @@ import android.view.WindowManager;
 import android.webkit.ConsoleMessage;
 import android.webkit.GeolocationPermissions;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
+import android.speech.tts.TextToSpeech;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
+import android.os.HandlerThread;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -31,12 +36,22 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 
 /** Full-screen WebView that hosts the map UI (assets/index.html) and bridges it to the service. */
 public class MainActivity extends Activity {
 
     private WebView web;
     private final Handler ui = new Handler(Looper.getMainLooper());
+    private TextToSpeech tts;
+    private volatile boolean ttsReady = false;
+    private volatile String mediaJson = "{}";
+    private volatile String signalJson = "{}";
+    private boolean resumed = false;
+    private HandlerThread fastThread;
+    private Handler fast;
+    private CarData fastCar;
+    private PermissionRequest pendingCam;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -55,6 +70,7 @@ public class MainActivity extends Activity {
         s.setAllowUniversalAccessFromFileURLs(true);   // fetch() to Photon/OSRM/Overpass from file://
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        s.setMediaPlaybackRequiresUserGesture(false);
         s.setUserAgentString(s.getUserAgentString() + " DolphinNav/1.0");
         WebView.setWebContentsDebuggingEnabled(true);  // personal app: chrome://inspect over ADB
 
@@ -69,6 +85,13 @@ public class MainActivity extends Activity {
             @Override public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback cb) {
                 cb.invoke(origin, true, false);
             }
+            /** getUserMedia() from the page (camera window): grant if the app has the CAMERA permission. */
+            @Override public void onPermissionRequest(final PermissionRequest r) {
+                ui.post(new Runnable() { @Override public void run() {
+                    if (checkSelfPermission(android.Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) r.grant(r.getResources());
+                    else { pendingCam = r; requestPermissions(new String[]{android.Manifest.permission.CAMERA}, 8); }
+                } });
+            }
             @Override public boolean onConsoleMessage(ConsoleMessage m) {
                 android.util.Log.d("DolphinNav", m.message() + " @" + m.sourceId() + ":" + m.lineNumber());
                 return true;
@@ -80,6 +103,55 @@ public class MainActivity extends Activity {
 
         askLocation();
         TripService.start(this);
+
+        tts = new TextToSpeech(this, new TextToSpeech.OnInitListener() {
+            @Override public void onInit(int status) { ttsReady = status == TextToSpeech.SUCCESS; }
+        });
+        fastThread = new HandlerThread("car-fast");
+        fastThread.start();
+        fast = new Handler(fastThread.getLooper());
+    }
+
+    // ---------------- fast polls while the screen is visible ----------------
+
+    private final Runnable mediaTick = new Runnable() {
+        @Override public void run() {
+            mediaJson = Media.poll(MainActivity.this).toString();
+            if (resumed) ui.postDelayed(this, 1000);
+        }
+    };
+
+    private JSONObject sigSettings;
+    private long sigSettingsAt;
+
+    /** Turn signals + gear, read with the user's chosen specs (Settings → Car signals) every 250 ms. */
+    private final Runnable signalTick = new Runnable() {
+        @Override public void run() {
+            try {
+                long now = System.currentTimeMillis();
+                if (sigSettings == null || now - sigSettingsAt > 4000) { sigSettings = Store.settings(MainActivity.this); sigSettingsAt = now; }
+                if (fastCar == null) fastCar = new CarData(MainActivity.this);
+                JSONObject o = new JSONObject();
+                String l = sigSettings.optString("sigLeft", ""), r = sigSettings.optString("sigRight", ""), g = sigSettings.optString("gearSpec", "");
+                double on = sigSettings.optDouble("sigOn", 1);
+                if (!l.isEmpty()) { double v = fastCar.spec(l); CarData.put(o, "leftRaw", v); o.put("left", !Double.isNaN(v) && v == on); }
+                if (!r.isEmpty()) { double v = fastCar.spec(r); CarData.put(o, "rightRaw", v); o.put("right", !Double.isNaN(v) && v == on); }
+                if (!g.isEmpty()) CarData.put(o, "gearRaw", fastCar.spec(g));
+                String js = o.toString();
+                if (!js.equals(signalJson)) {
+                    signalJson = js;
+                    js("window.onCarSignals && window.onCarSignals(" + js + ")");
+                }
+            } catch (Throwable ignored) { }
+            if (resumed) fast.postDelayed(this, 250);
+        }
+    };
+
+    @Override protected void onPause() {
+        resumed = false;
+        ui.removeCallbacks(mediaTick);
+        if (fast != null) fast.removeCallbacks(signalTick);
+        super.onPause();
     }
 
     private void immersive() {
@@ -103,6 +175,11 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        if (code == 8 && pendingCam != null) {
+            boolean ok = res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED;
+            if (ok) pendingCam.grant(pendingCam.getResources()); else pendingCam.deny();
+            pendingCam = null;
+        }
         // TripService retries location every tick, so nothing to do except restart it if it died.
         TripService.start(this);
     }
@@ -110,6 +187,11 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if (!TripService.running) TripService.start(this);
+        resumed = true;
+        ui.removeCallbacks(mediaTick);
+        ui.post(mediaTick);
+        fast.removeCallbacks(signalTick);
+        fast.post(signalTick);
         js("window.onAppResume && window.onAppResume()");
     }
 
@@ -129,6 +211,8 @@ public class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (web != null) { web.removeJavascriptInterface("Android"); web.destroy(); }
+        if (tts != null) tts.shutdown();
+        if (fastThread != null) fastThread.quitSafely();
         super.onDestroy();
     }
 
@@ -307,6 +391,84 @@ public class MainActivity extends Activity {
             ui.post(new Runnable() { @Override public void run() {
                 if (!start(new Intent(android.provider.Settings.ACTION_HOME_SETTINGS)))
                     start(new Intent(android.provider.Settings.ACTION_SETTINGS));
+            } });
+        }
+
+        // ---- voice guidance ----
+        /** lang: "th" or "en". Returns false if the voice isn't ready or the language isn't installed. */
+        @JavascriptInterface public boolean speak(String text, String lang) {
+            if (!ttsReady || tts == null) return false;
+            Locale loc = "th".equals(lang) ? new Locale("th", "TH") : Locale.US;
+            int ok = tts.setLanguage(loc);
+            if (ok == TextToSpeech.LANG_MISSING_DATA || ok == TextToSpeech.LANG_NOT_SUPPORTED) return false;
+            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "dn" + System.currentTimeMillis());
+            return true;
+        }
+
+        @JavascriptInterface public String ttsInfo() {
+            try {
+                JSONObject o = new JSONObject().put("ready", ttsReady);
+                if (ttsReady) {
+                    o.put("th", tts.isLanguageAvailable(new Locale("th", "TH")) >= TextToSpeech.LANG_AVAILABLE);
+                    o.put("en", tts.isLanguageAvailable(Locale.US) >= TextToSpeech.LANG_AVAILABLE);
+                    o.put("engine", tts.getDefaultEngine());
+                }
+                return o.toString();
+            } catch (Exception e) { return "{}"; }
+        }
+
+        // ---- music ----
+        @JavascriptInterface public String media() { return mediaJson; }
+
+        @JavascriptInterface public void mediaCmd(final String cmd) {
+            ui.post(new Runnable() { @Override public void run() { Media.command(cmd); ui.post(mediaTick); } });
+        }
+
+        @JavascriptInterface public void openMediaAccess() {
+            ui.post(new Runnable() { @Override public void run() {
+                if (!start(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")))
+                    start(new Intent(android.provider.Settings.ACTION_SETTINGS));
+            } });
+        }
+
+        // ---- car signals / probes / cameras ----
+        @JavascriptInterface public String signals() { return signalJson; }
+
+        @JavascriptInterface public String scan() { return new CarData(MainActivity.this).scan().toString(); }
+
+        @JavascriptInterface public String testSpec(String spec) {
+            double v = new CarData(MainActivity.this).spec(spec);
+            return Double.isNaN(v) ? "error" : String.valueOf(v);
+        }
+
+        @JavascriptInterface public String cameras() {
+            JSONArray a = new JSONArray();
+            try {
+                CameraManager cm = (CameraManager) getSystemService(CAMERA_SERVICE);
+                for (String id : cm.getCameraIdList()) {
+                    JSONObject o = new JSONObject().put("id", id);
+                    try {
+                        CameraCharacteristics ch = cm.getCameraCharacteristics(id);
+                        Integer f = ch.get(CameraCharacteristics.LENS_FACING);
+                        o.put("facing", f == null ? "?" : f == 0 ? "front" : f == 1 ? "back" : "external");
+                        android.util.Size px = ch.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE);
+                        if (px != null) o.put("size", px.getWidth() + "x" + px.getHeight());
+                    } catch (Throwable e) { o.put("error", e.getClass().getSimpleName()); }
+                    a.put(o);
+                }
+            } catch (Throwable e) {
+                try { a.put(new JSONObject().put("error", e.toString())); } catch (Exception ignored) { }
+            }
+            return a.toString();
+        }
+
+        @JavascriptInterface public boolean hasCamera() {
+            return checkSelfPermission(android.Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
+        }
+
+        @JavascriptInterface public void requestCamera() {
+            ui.post(new Runnable() { @Override public void run() {
+                requestPermissions(new String[]{android.Manifest.permission.CAMERA}, 9);
             } });
         }
 

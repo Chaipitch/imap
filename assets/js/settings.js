@@ -17,9 +17,13 @@
     }).join('') + '</div>';
   }
 
+  function text(key, label, ph) {
+    return '<div class="field"><label>' + label + '</label><input type="text" data-k="' + key + '" value="' + esc(DN.S[key]) + '" placeholder="' + esc(ph || '') + '" spellcheck="false" autocomplete="off"></div>';
+  }
+
   function render() {
     DN.loadSettings();
-    var s = DN.S, cal = DN.calib(), home = DN.B.homeInfo() || {};
+    var s = DN.S, cal = DN.calib(), home = DN.B.homeInfo() || {}, tts = DN.B.ttsInfo ? DN.B.ttsInfo() : {}, gu = DN.gUsage();
     var variants = Object.keys(DN.VARIANTS).map(function (k) {
       return '<option value="' + k + '"' + (s.variant === k ? ' selected' : '') + '>' + esc(DN.VARIANTS[k].name) + '</option>';
     }).join('');
@@ -52,7 +56,32 @@
       'With a Google Cloud API key (enable <b>Places API (New)</b> and <b>Routes API</b>; billing required) search finds more Thai places and routes use live traffic. ' +
       'The battery prediction is always this app\'s own model.</div>' +
       '<div class="field"><label>Google API key</label><input type="password" data-k="gKey" value="' + esc(s.gKey) + '" placeholder="AIza…" autocomplete="off"></div>' +
-      toggle('gSearch', 'Use Google for search') + toggle('gRoute', 'Use Google for routes (traffic)') + '</div>' +
+      toggle('gSearch', 'Use Google for search') + toggle('gRoute', 'Use Google for routes (traffic)') +
+      '<div class="small muted">This month: ' + (gu.search || 0) + ' searches, ' + (gu.route || 0) + ' routes. Google gives 5,000 of each free per month; ' +
+      'the app switches back to the free services at 4,500.</div></div>' +
+
+      '<div class="card"><h3>🧭 Drive view & voice</h3>' + toggle('autoDrive', 'Switch to drive view when the car moves') + toggle('voiceOn', 'Spoken directions') +
+      '<div class="field"><label>Voice language</label>' + seg('voiceLang', [['en', 'English'], ['th', 'ไทย']]) + '</div>' +
+      '<div class="small muted">' + (tts.ready ? 'Voice engine ready' + (tts.engine ? ' (' + esc(tts.engine) + ')' : '') + ' · Thai ' + (tts.th ? '✓' : '✗ not installed') + ' · English ' + (tts.en ? '✓' : '✗') : 'Voice engine not ready') +
+      '</div><div class="btns"><button class="btn" id="voice-test">Test voice</button></div></div>' +
+
+      '<div class="card"><h3>📷 Camera when signalling</h3>' + toggle('camOnSignal', 'Open a camera window while the indicator is on') +
+      '<div class="small muted" style="margin-bottom:0.5rem">Needs the car\'s turn-signal reading (below) and a camera the car shares with apps. Drag the window anywhere; drag its corner to resize. 📷 on the map opens it by hand.</div>' +
+      '<div class="fields2"><div class="field"><label>Left camera</label><select data-k="camLeft" id="cam-l"><option value="">Default</option></select></div>' +
+      '<div class="field"><label>Right camera</label><select data-k="camRight" id="cam-r"><option value="">Default</option></select></div></div>' +
+      '<div class="small muted" id="cam-info"></div>' +
+      '<div class="btns"><button class="btn" id="cam-perm">Allow camera</button><button class="btn" id="cam-list">Find cameras</button></div></div>' +
+
+      '<div class="card"><h3>🚦 Car signals (turn indicators, gear)</h3>' +
+      '<div class="small muted" style="margin-bottom:0.5rem">The BYD names for these are unknown on your firmware. Tap <b>Scan car API</b>, switch the left indicator on, ' +
+      'tap <b>Scan again</b>: the value that changed (yellow) is the one to use — press L, R or G next to it. Format: <code>Class#method</code> or <code>Class#method:NUMBER</code>.</div>' +
+      text('sigLeft', 'Left indicator', 'android.hardware.bydauto.light.BYDAutoLightDevice#…') + text('sigRight', 'Right indicator', '') +
+      '<div class="fields2">' + num('sigOn', 'Value meaning "on"', 1, -10, 1000, '') + text('gearMap', 'Gear values', 'e.g. 1=P,2=R,3=N,4=D') + '</div>' +
+      text('gearSpec', 'Gear', '') +
+      '<div class="small" id="sig-live"></div>' +
+      '<div class="row" style="margin-top:0.5rem"><input type="text" id="spec-test" class="grow" placeholder="Test a method: Class#method:3" spellcheck="false"><button class="btn" id="spec-run">Test</button></div>' +
+      '<div class="small" id="spec-out"></div>' +
+      '<div class="btns"><button class="btn primary" id="scan">Scan car API</button><button class="btn" id="mock-sig">Try the camera with left signal</button></div><div id="scan-out"></div></div>' +
 
       '<div class="card"><h3>🏠 Launcher</h3>' +
       '<div class="small" style="margin-bottom:0.5rem">' + (home.isDefault ? '✅ Dolphin Nav is the Home screen.' : 'Dolphin Nav is not the Home screen.') +
@@ -76,6 +105,7 @@
         if (k === 'capacity' || k === 'dcKw') patch.variant = 'custom';
         DN.save(patch);
         if (k === 'variant' || k === 'capacity' || k === 'dcKw' || k === 'tgToken') render();
+        if (k === 'voiceLang') DN.say && DN.say(v === 'th' ? 'ทดสอบเสียงนำทาง' : 'Voice guidance test');
         if (DN.onSettingsChanged && /capacity|dcKw|variant|reserve|arriveMin|maxCharge|acKw|manualSoc|gKey|gRoute/.test(k)) DN.onSettingsChanged();
       });
     });
@@ -87,12 +117,53 @@
           DN.save(patch);
           if (k === 'mapStyle') DN.setMapStyle(v);
           if (k === 'style' && DN.onSettingsChanged) DN.onSettingsChanged();
+          if (k === 'voiceLang' && DN.say) DN.say(v === 'th' ? 'ทดสอบเสียงนำทาง' : 'Voice guidance test');
           render();
         };
       });
     });
     $('#tg-test').onclick = function () { $('#tg-res').innerHTML = '<span class="spinner"></span>Testing…'; DN.B.telegramTest(); };
     var up = $('#tg-unpair'); if (up) up.onclick = function () { DN.save({ tgChat: '' }); render(); };
+    $('#voice-test').onclick = function () {
+      var was = DN.S.voiceOn; DN.S.voiceOn = true;
+      DN.say(DN.S.voiceLang === 'th' ? 'อีก 300 เมตร เลี้ยวขวา เข้าสู่ ถนนสุขุมวิท' : 'In 300 meters, turn right onto Sukhumvit Road');
+      DN.S.voiceOn = was;
+    };
+    function fillCams() {
+      var info = DN.B.cameras ? DN.B.cameras() : [];
+      $('#cam-info').textContent = 'Android cameras: ' + (info.length ? info.map(function (c) { return '#' + c.id + ' ' + (c.facing || '') + ' ' + (c.size || c.error || ''); }).join(' · ') : 'none');
+      if (!DN.cameraDevices) return;
+      DN.cameraDevices().then(function (list) {
+        ['camLeft', 'camRight'].forEach(function (k) {
+          var sel = $(k === 'camLeft' ? '#cam-l' : '#cam-r');
+          if (!sel) return;
+          sel.innerHTML = '<option value="">Default</option>' + list.map(function (d, i) {
+            return '<option value="' + esc(d.deviceId) + '"' + (DN.S[k] === d.deviceId ? ' selected' : '') + '>' + esc(d.label || ('Camera ' + (i + 1))) + '</option>';
+          }).join('');
+        });
+      });
+    }
+    fillCams();
+    $('#cam-perm').onclick = function () { DN.B.requestCamera(); };
+    $('#cam-list').onclick = function () {
+      // labels only appear after a camera has been opened once
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        navigator.mediaDevices.getUserMedia({ video: true }).then(function (st) { st.getTracks().forEach(function (t) { t.stop(); }); fillCams(); },
+          function (e) { DN.toast('Camera: ' + (e.name || e.message)); fillCams(); });
+      } else fillCams();
+    };
+    $('#scan').onclick = function () { DN.renderScan($('#scan-out')); this.textContent = 'Scan again'; };
+    $('#mock-sig').onclick = function () {
+      if (DN.isMock || !DN.S.sigLeft) { DN.mockSignal('left', 5000); DN.toast('Simulating the left indicator for 5 s'); }
+      else DN.toast('Switch the left indicator on in the car');
+    };
+    $('#spec-run').onclick = function () { var v = $('#spec-test').value.trim(); $('#spec-out').textContent = v ? v.split('.').pop() + ' → ' + DN.B.testSpec(v) : ''; };
+    DN.onSignalsChanged = function (o) {
+      var el2 = $('#sig-live'); if (!el2) return;
+      el2.innerHTML = 'Live: left ' + (ok(o.leftRaw) ? o.leftRaw : '–') + (o.left ? ' <b class="soc-warn">ON</b>' : '') +
+        ' · right ' + (ok(o.rightRaw) ? o.rightRaw : '–') + (o.right ? ' <b class="soc-warn">ON</b>' : '') + ' · gear ' + (ok(o.gearRaw) ? o.gearRaw : '–');
+    };
+    DN.onSignalsChanged(DN.sig || {});
     $('#home-set').onclick = function () { DN.B.openHomeSettings(); };
     $('#apps-refresh').onclick = function () { if (DN.reloadApps) DN.reloadApps(true); DN.toast('App list reloaded'); };
     $('#diag').onclick = function () {
@@ -106,6 +177,7 @@
     };
   }
 
+  DN.renderSettings = render;
   window.onTelegramTest = function (msg) { var r = $('#tg-res'); if (r) r.textContent = msg; DN.loadSettings(); };
   DN.hooks.tab.push(function (name) { if (name === 'settings') render(); });
 })();

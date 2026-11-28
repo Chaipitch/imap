@@ -84,7 +84,18 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
       launch: function (pkg, cls) { return A.launch ? A.launch(pkg, cls || '') : false; },
       systemHome: function () { return A.systemHome ? A.systemHome() : false; },
       homeInfo: function () { return A.homeInfo ? parse(A.homeInfo(), {}) : {}; },
-      openHomeSettings: function () { if (A.openHomeSettings) A.openHomeSettings(); }
+      openHomeSettings: function () { if (A.openHomeSettings) A.openHomeSettings(); },
+      speak: function (t, l) { return A.speak ? A.speak(t, l) : false; },
+      ttsInfo: function () { return A.ttsInfo ? parse(A.ttsInfo(), {}) : {}; },
+      media: function () { return A.media ? parse(A.media(), {}) : {}; },
+      mediaCmd: function (c) { if (A.mediaCmd) A.mediaCmd(c); },
+      openMediaAccess: function () { if (A.openMediaAccess) A.openMediaAccess(); },
+      signals: function () { return A.signals ? parse(A.signals(), {}) : {}; },
+      scan: function () { return A.scan ? parse(A.scan(), { classes: [] }) : { classes: [] }; },
+      testSpec: function (s) { return A.testSpec ? A.testSpec(s) : 'n/a'; },
+      cameras: function () { return A.cameras ? parse(A.cameras(), []) : []; },
+      hasCamera: function () { return A.hasCamera ? A.hasCamera() : false; },
+      requestCamera: function () { if (A.requestCamera) A.requestCamera(); }
     };
   } else {
     DN.B = makeMock();
@@ -153,6 +164,12 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
       DN.ls.set('mock.charges', charges);
     }
 
+    var mockMedia = { i: 0, pos: 42000, at: 0, playing: true }, mockScans = 0;
+    var MOCK_SONGS = [['Night Drive', 'Coastline Radio', 214000], ['Monsoon Lights', 'Bangkok Echo', 187000], ['Open Road', 'The Volt Lines', 241000]];
+    function mockArt(i) {
+      var cols = [['#3ea6ff', '#7b5cff'], ['#ff7a59', '#ffb020'], ['#34d07b', '#0a7fdc']][i % 3];
+      return 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + cols[0] + '"/><stop offset="1" stop-color="' + cols[1] + '"/></linearGradient></defs><rect width="10" height="10" fill="url(#g)"/><circle cx="5" cy="5" r="2.2" fill="rgba(255,255,255,0.35)"/></svg>');
+    }
     var lastSim = null;
     function simTelemetry() {
       var o = { carApi: true, soc: 62, rangeKm: 251, odoKm: 19730, recentCons: 13.4, avgCons: 13.9, elecKwh: 2741,
@@ -214,7 +231,40 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
       launch: function (pkg) { DN.toast('Would open ' + pkg); return true; },
       systemHome: function () { DN.toast('Would open the BYD home screen'); return true; },
       homeInfo: function () { return { isDefault: false, other: 'BYD Launcher', otherPkg: 'com.byd.launcher' }; },
-      openHomeSettings: function () { DN.toast('Would open Android "Default home app" settings'); }
+      openHomeSettings: function () { DN.toast('Would open Android "Default home app" settings'); },
+      speak: function (t, l) {
+        try { if (window.speechSynthesis && window.SpeechSynthesisUtterance) { var u = new SpeechSynthesisUtterance(t); u.lang = l === 'th' ? 'th-TH' : 'en-US'; speechSynthesis.cancel(); speechSynthesis.speak(u); } } catch (e) { }
+        console.log('[voice]', t); return true;
+      },
+      ttsInfo: function () { return { ready: true, th: true, en: true, engine: 'browser' }; },
+      media: function () {
+        if (!mockMedia.at) mockMedia.at = Date.now();
+        var pos = mockMedia.pos + (mockMedia.playing ? Date.now() - mockMedia.at : 0);
+        var song = MOCK_SONGS[mockMedia.i % MOCK_SONGS.length];
+        if (pos > song[2]) { mockMedia.i++; mockMedia.pos = 0; mockMedia.at = Date.now(); pos = 0; song = MOCK_SONGS[mockMedia.i % MOCK_SONGS.length]; }
+        return { access: true, title: song[0], artist: song[1], dur: song[2], pos: pos, playing: mockMedia.playing, app: 'Spotify', pkg: 'com.spotify.music', art: mockArt(mockMedia.i) };
+      },
+      mediaCmd: function (c) {
+        var pos = mockMedia.pos + (mockMedia.playing ? Date.now() - mockMedia.at : 0);
+        if (c === 'toggle') { mockMedia.pos = pos; mockMedia.at = Date.now(); mockMedia.playing = !mockMedia.playing; }
+        if (c === 'next') { mockMedia.i++; mockMedia.pos = 0; mockMedia.at = Date.now(); }
+        if (c === 'prev') { mockMedia.i = Math.max(0, mockMedia.i - 1); mockMedia.pos = 0; mockMedia.at = Date.now(); }
+      },
+      openMediaAccess: function () { DN.toast('Would open Android "Notification access" settings'); },
+      signals: function () { return {}; },
+      scan: function () {
+        mockScans++;
+        var light = [{ m: 'getHeadLightStatus', v: 0 }, { m: 'getLeftTurnLightStatus', v: mockScans > 1 ? 1 : 0 }, { m: 'getRightTurnLightStatus', v: 0 }, { m: 'getHazardLightStatus', v: 0 }];
+        return { classes: [
+          { name: 'android.hardware.bydauto.statistic.BYDAutoStatisticDevice', found: true, values: [{ m: 'getElecPercentageValue', v: 62 }, { m: 'getTotalMileageValue', v: 19730 }], intMethods: [], constants: {} },
+          { name: 'android.hardware.bydauto.light.BYDAutoLightDevice', found: true, values: light, intMethods: ['getLightStatus'], constants: { LIGHT_LEFT_TURN: 3, LIGHT_RIGHT_TURN: 4 } },
+          { name: 'android.hardware.bydauto.gearbox.BYDAutoGearboxDevice', found: true, values: [{ m: 'getGearboxAutoModeType', v: 1 }], intMethods: [], constants: {} },
+          { name: 'android.hardware.bydauto.radar.BYDAutoRadarDevice', found: false }] };
+      },
+      testSpec: function (s) { return /Left/.test(s) ? '0.0' : 'error'; },
+      cameras: function () { return [{ id: '0', facing: 'back', size: '1280x720' }]; },
+      hasCamera: function () { return true; },
+      requestCamera: function () { DN.toast('Would ask for camera permission'); }
     };
   }
 
@@ -229,7 +279,9 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
     variant: '50.25', capacity: 50.25, dcKw: 60, reserve: 15, arriveMin: 10, maxCharge: 80, acKw: 0.7, style: 1.0,
     priceHome: 4.5, priceDc: 7.5, chargeAlert: 80, manualSoc: 80,
     tgToken: '', tgChat: '', tgLive: true, tgTrips: true, tgAlerts: true,
-    mapStyle: 'dark', gKey: '', gSearch: true, gRoute: true, dockApps: []
+    mapStyle: 'dark', gKey: '', gSearch: true, gRoute: true, dockApps: [],
+    voiceOn: true, voiceLang: 'en', autoDrive: true,
+    camOnSignal: true, camLeft: '', camRight: '', sigLeft: '', sigRight: '', sigOn: 1, gearSpec: '', gearMap: ''
   };
   DN.loadSettings = function () {
     var s = DN.B.getSettings() || {}, out = {};

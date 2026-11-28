@@ -49,6 +49,8 @@
 </div>
 
 <div id="fabs">
+  <button class="fab" id="f-drive" title="Drive view">🚗</button>
+  <button class="fab" id="f-cam" title="Camera window">📷</button>
   <button class="fab" id="f-style" title="Light / dark map">🌓</button>
   <button class="fab" id="f-chargers" title="Chargers near me">⚡</button>
   <button class="fab" id="f-zin" title="Zoom in">＋</button>
@@ -56,7 +58,29 @@
   <button class="fab on" id="f-follow" title="Follow car">➤</button>
 </div>
 
-<div id="drive" class="hidden"><div class="inner" id="drive-inner"></div></div>
+<!-- drive screen: left pane + cards over the map (shown in drive mode) -->
+<div id="drivepane">
+  <div class="dp-status">
+    <div class="gears hidden" id="dp-gear"></div>
+    <div class="dp-speed"><b class="num" id="dp-speed">0</b><span>km/h</span></div>
+    <div class="limit hidden" id="dp-limit"><span>--</span></div>
+    <div class="grow"></div>
+    <div class="dp-batt"><b class="num" id="dp-soc">--</b><span>%</span><div class="small muted num" id="dp-range"></div></div>
+    <button class="dp-exit" id="dp-exit" title="Leave drive view">✕</button>
+  </div>
+  <div class="dp-road"><canvas id="road"></canvas>
+    <div class="dp-note">Road drawn from map data · other traffic is not shown</div></div>
+  <div class="card np" id="np"></div>
+</div>
+<div id="turncard" class="hidden"></div>
+<div id="tripcard" class="hidden"></div>
+<div id="camwin" class="hidden">
+  <div class="cam-bar"><span id="cam-title">Camera</span><span class="grow"></span>
+    <button id="cam-next" title="Next camera">⟳</button><button id="cam-close" title="Close">✕</button></div>
+  <video id="cam-video" autoplay muted playsinline></video>
+  <div class="cam-empty hidden" id="cam-empty"></div>
+  <div class="cam-resize" title="Drag to resize"></div>
+</div>
 <div id="toast" class="hidden"></div>
 
 <!-- Tesla-style dock: car status, pinned apps, app drawer, stock BYD home -->
@@ -66,6 +90,7 @@
     <span class="dk-soc num" id="dk-soc">--%</span>
   </button>
   <div class="dk-apps" id="dk-apps"></div>
+  <div class="dk-np hidden" id="dk-np"></div>
   <button class="dk-btn" id="dk-all" title="All apps">▦</button>
   <button class="dk-btn" id="dk-home" title="BYD home">⌂</button>
 </footer>
@@ -82,6 +107,10 @@
 <script src="js/route.js"></script>
 <script src="js/trips.js"></script>
 <script src="js/settings.js"></script>
+<script src="js/guide.js"></script>
+<script src="js/drive.js"></script>
+<script src="js/media.js"></script>
+<script src="js/camera.js"></script>
 <script src="js/dock.js"></script>
 </body>
 </html>
