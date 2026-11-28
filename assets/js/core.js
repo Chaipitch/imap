@@ -53,12 +53,18 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
     opts = opts || {};
     var ctl = window.AbortController ? new AbortController() : null;
     if (ctl) opts.signal = ctl.signal;
-    var timer = setTimeout(function () { if (ctl) ctl.abort(); }, timeoutMs || 20000);
+    var ms = timeoutMs || 20000, timedOut = false;
+    var timer = setTimeout(function () { timedOut = true; if (ctl) ctl.abort(); }, ms);
+    var host = String(url).split('/')[2] || url;
     return fetch(url, opts).then(function (r) {
       clearTimeout(timer);
-      if (!r.ok) return r.text().then(function (t) { throw new Error('HTTP ' + r.status + ' ' + t.slice(0, 200)); });
+      if (!r.ok) return r.text().then(function (t) { throw new Error('HTTP ' + r.status + ' from ' + host + ': ' + t.slice(0, 160)); });
       return r.json();
-    }, function (e) { clearTimeout(timer); throw e; });
+    }, function (e) {
+      clearTimeout(timer);
+      if (timedOut) throw new Error('no answer from ' + host + ' within ' + Math.round(ms / 1000) + ' s (slow or no internet)');
+      throw new Error((e && e.message ? e.message : String(e)) + ' (' + host + ')');
+    });
   };
 
   // ---------------- bridge (Android or mock) ----------------
@@ -328,7 +334,12 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
   var shownStyle = null;
   DN.setMapStyle = function (style) {
     var light = DN.effectiveStyle(style) === 'light';
-    var key = String(DN.S.cartoKey || '').trim(), sig = light + '|' + key;
+    var key = String(DN.S.cartoKey || '').trim();
+    if (/^AIza/.test(key)) {   // a Google key pasted into the CARTO field: it can't load CARTO tiles
+      key = '';
+      if (!DN._warnedCarto) { DN._warnedCarto = true; setTimeout(function () { DN.toast('The CARTO map key field holds a Google key — using OpenStreetMap tiles. Put Google keys in "Google API key".', 7000); }, 1500); }
+    }
+    var sig = light + '|' + key;
     if (shownStyle === sig && tiles) return;
     shownStyle = sig;
     document.body.classList.toggle('light', light);

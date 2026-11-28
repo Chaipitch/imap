@@ -54,11 +54,11 @@
       '<div class="field"><label>Map style</label>' + seg('mapStyle', [['auto', 'Auto (day/night)'], ['light', 'Light'], ['dark', 'Dark']]) + '</div>' +
       '<div class="small muted" style="margin-bottom:0.5rem">Map tiles: without a key the map uses OpenStreetMap\'s own tiles. For the nicer CARTO dark/light maps, ' +
       'get a free key at carto.com/basemaps/apikey (free for personal use) <b>without website restrictions</b> and paste it here.</div>' +
-      '<div class="field"><label>CARTO basemap key (optional)</label><input type="password" data-k="cartoKey" value="' + esc(s.cartoKey) + '" placeholder="leave empty to use OpenStreetMap tiles" autocomplete="off"></div>' +
+      '<div class="field"><label>CARTO map key (optional — not a Google key)</label><input type="password" data-k="cartoKey" value="' + esc(s.cartoKey) + '" placeholder="leave empty to use OpenStreetMap tiles" autocomplete="off"></div>' +
       '<div class="small muted" style="margin-bottom:0.5rem">Free by default: OpenStreetMap search (Photon) and routing (OSRM, no traffic). ' +
       'With a Google Cloud API key (enable <b>Places API (New)</b> and <b>Routes API</b>; billing required) search finds more Thai places and routes use live traffic. ' +
       'The battery prediction is always this app\'s own model.</div>' +
-      '<div class="field"><label>Google API key</label><input type="password" data-k="gKey" value="' + esc(s.gKey) + '" placeholder="AIza…" autocomplete="off"></div>' +
+      '<div class="field"><label>Google API key (search + routes only — not the map)</label><input type="password" data-k="gKey" value="' + esc(s.gKey) + '" placeholder="AIza…" autocomplete="off"></div>' +
       toggle('gSearch', 'Use Google for search') + toggle('gRoute', 'Use Google for routes (traffic)') +
       '<div class="small muted">This month: ' + (gu.search || 0) + ' searches, ' + (gu.route || 0) + ' routes. Google gives 5,000 of each free per month; ' +
       'the app switches back to the free services at 4,500.</div></div>' +

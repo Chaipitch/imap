@@ -498,6 +498,17 @@
     var my = ++planSeq, from = opts.from || startPoint(), soc = DN.socNow().soc;
     var fixed = opts.fixed || manualStops;
     var D = [dest.lat, dest.lng];
+    // a start thousands of km away is almost always a wrong GPS position (e.g. the emulator's default in California)
+    var away = DN.hav(from, D);
+    if (away > 1500 && !opts.farOk) {
+      $('#plan').innerHTML = '<div class="card"><div class="warnbox">Your current position is ' + Math.round(away).toLocaleString() + ' km from <b>' +
+        esc(dest.name) + '</b> (' + from[0].toFixed(3) + ', ' + from[1].toFixed(3) + '). Is the GPS position right? ' +
+        'In the Android emulator, set it under ⋯ → Location.</div><div class="btns"><button class="btn" id="p-far">Plan anyway</button>' +
+        '<button class="btn" id="p-clear">Clear</button></div></div>';
+      $('#p-far').onclick = function () { plan(Object.assign({}, opts, { farOk: true })); };
+      $('#p-clear').onclick = clearPlan;
+      return Promise.resolve();
+    }
     $('#plan').innerHTML = '<div class="card"><span class="spinner"></span>Planning route to <b>' + esc(dest.name) + '</b>…</div>';
     var warn = '';
     var p = route([from].concat(fixed.map(function (c) { return [c.lat, c.lng]; }), [D])).then(function (R) {
