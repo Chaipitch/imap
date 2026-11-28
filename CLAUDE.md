@@ -57,6 +57,13 @@ It's for personal use only: it gets sideloaded, it isn't published.
 ## Car facts
 - Thai Dolphin variants: 44.9 kWh SR (imported 2023, 60 kW DC), 50.25 kWh SR (Thai-built 2024+, 60 kW DC), 60.48 kWh ER (80 kW DC). AC charging is 7 kW on all of them. The user picks the variant in Settings (default 50.25).
 - Sideload: put the APK in a FAT32/exFAT USB folder named `Third Party Apps 66` (66 = Thailand). Enter password `BYD6125F` and tap the APK. Newer firmware may say "no whitelisted apps". The fallback is ADB over Wi-Fi (`adb connect 192.168.10.10:5555` after enabling it in TestTools). Source: github.com/wheregoes/byd-dolphin-hacking docs/sideloading-guide.md
+- **Owner's car (tested 2026-11):** the USB folder + password work, but BOTH installers offered (Package installer, GPack) refuse
+  EVERY sideloaded APK — ours, cut-down test builds (no HOME filter, no BYDAUTO permissions) and even Beetle ADB — with
+  "This app is not compatible with the system, and may pose risks. Please install the app from the App Store". So it's a firmware
+  check, not our manifest. The community guide (wheregoes/byd-dolphin-hacking, master branch) doesn't know this error; it says
+  Thailand (66) allows all APKs. Remaining route: ADB — Settings > System > About → IMEI, last 6 digits → password generator at
+  electro.app.br/usb → enter it on the head unit's hidden USB settings screen (guide gives no way to open it without the Electro
+  app) → TestTools → "Wireless adb debug switch" → `adb connect 192.168.10.10:5555` → `adb install -r`. Turn wireless ADB off after.
 - APK limits: minSdk ≤ 29, targetSdk ≤ 33, ARM64 (pure Java, so this is fine).
 - Vehicle API, read by reflection in `CarData.java`: `android.hardware.bydauto.statistic.BYDAutoStatisticDevice`
   - getElecPercentageValue() — SOC %
