@@ -14,10 +14,17 @@ It's for personal use only: it gets sideloaded, it isn't published.
 7. **Services**: free OpenStreetMap stack by default (Photon search, OSRM routing, Overpass chargers). Map tiles: CARTO basemaps now need a
    (free, non-commercial) key — Settings `cartoKey`, appended as `?key=`, must have no website restriction (file:// has no Referer);
    without a key the map uses tile.openstreetmap.org, darkened with a CSS filter in dark mode (`body.osm-tiles`). The owner has a Google
-   API key and wants Google wherever it exists: **the map** via the **Maps JavaScript API**: a real `google.maps.Map` in
-   `#gmap` *under* a transparent Leaflet map, synced to Leaflet's centre/zoom on move/zoom/zoomanim (`body.gmap`), gestures off (Leaflet
-   keeps input and draws route/chargers/car). Don't use GoogleMutant (it scrapes Google's tile <img>s and showed a blank map). Our
-   dark/light `styles` via setOptions (no extra load), label language from voiceLang (fixed at script load), billed per map load (counted as `maps`, cap 9,000).
+   API key and wants Google wherever it exists: **the map**, which must **behave like the Google Maps app on iOS**: `gmap.js`
+   is a second map backend — a *vector* `google.maps.Map` (Map ID from Settings `gMapId`, else `DEMO_MAP_ID`; `colorScheme`
+   DARK/LIGHT, re-created on a day/night switch = one more map load; gestureHandling greedy, heading + tilt interaction on) that
+   implements the Leaflet subset the app uses (setView/fitBounds/getCenter/getZoom/on, layerGroup, polyline, marker+divIcon+bindPopup
+   → AdvancedMarkerElement + InfoWindow, circle, circleMarker, latLngBounds). Modules must use `DN.L.*` (never `L.*`) and `DN.map`.
+   core.js picks the backend at start-up (`DN.gmapActive`); a Google failure stores the reason in sessionStorage `dnNoGmap` and
+   reloads with Leaflet + OSM/CARTO tiles. Camera: smooth glide (~30 fps) to targets; `centerWithOffset` turns the panel offset with
+   the heading. While driving + following: heading-up and 45° tilt (Settings `mapHeadingUp`, `mapTilt`); parked: as the user left it.
+   One finger drag = stop following; two fingers / wheel / +- = keep following with the user's zoom/angle (`DN.manualCam`,
+   `DN.manualZoom`) until Re-center ➤. Compass fab (#f-compass): north-up / toggle heading-up while driving. Test: `tools/gmap_test.js`
+   (fake google.maps). The underlay + GoogleMutant approaches were tried and abandoned (blank map / no rotation). label language from voiceLang (fixed at script load), billed per map load (counted as `maps`, cap 9,000).
    `gm_authFailure` / load errors fall back to OSM tiles and are shown in Settings (last Google error + "Retry Google now").
    The Map Tiles API was tried first and returned 403 ACCESS_DENIED for the owner's key (likely needs Google allowlisting) — don't go back to it. **search** (Places Text Search), **routes** (Routes API, traffic-aware) and **chargers**
    (Places searchText with searchAlongRouteParameters + evOptions CCS2 / searchNearby; field evChargeOptions gives live availableCount —
@@ -99,7 +106,8 @@ Done (builds; UI tested in headless Chromium with mock data):
   - `media.js`: now-playing card + dock mini player
   - `camera.js`: signal handling, draggable camera window, car-API scanner UI
   - `dpinfo.js`: the left-panel info cards (see 8)
-  - `dock.js`: dock, app drawer, start-up (load order: core, route, trips, settings, guide, drive, three.min.js, scene3d, media, camera, dpinfo, dock)
+  - `gmap.js`: Google Maps backend (see 7)
+  - `dock.js`: dock, app drawer, start-up (load order: leaflet, gmap, core, route, trips, settings, guide, drive, three.min.js, scene3d, media, camera, dpinfo, dock)
   - The WebView may be old (Chrome ~70s): avoid `?.`, `??`, Array.flat, Object.fromEntries, CSS flex `gap`, `min()`/`clamp()` without a fallback.
 - `tools/ui_test.js`: `node tools/ui_test.js` → screenshots in out/ui with stubbed tiles/Photon/OSRM/Overpass (the sandbox blocks those hosts).
 

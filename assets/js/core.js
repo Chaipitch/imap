@@ -311,7 +311,7 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
     priceHome: 4.5, priceDc: 7.5, chargeAlert: 80, manualSoc: 80,
     tgToken: '', tgChat: '', cartoKey: '', tgLive: true, tgTrips: true, tgAlerts: true,
     mapStyle: 'auto', gKey: '', gSearch: true, gRoute: true, gTiles: true, gChargers: true, dockApps: [],
-    voiceOn: true, voiceLang: 'en', autoDrive: true, sceneStyle: 'auto', leftPanel: 'info', carColor: 'blue',
+    voiceOn: true, voiceLang: 'en', autoDrive: true, gMapId: '', mapHeadingUp: true, mapTilt: true, sceneStyle: 'auto', leftPanel: 'info', carColor: 'blue',
     camOnSignal: true, camLeft: '', camRight: '', sigLeft: '', sigRight: '', sigOn: 1, gearSpec: '', gearMap: ''
   };
   DN.loadSettings = function () {
@@ -334,8 +334,7 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
   DN.loadData();
 
   // ---------------- map ----------------
-  var map = DN.map = L.map('map', { zoomControl: false, attributionControl: true, worldCopyJump: true, tapTolerance: 20 })
-    .setView([13.7466, 100.5393], 13);
+  var map = null;        // created below, once we know whether to use Google (gmap.js) or Leaflet
   var tiles = null;
   /** 'auto' = light by day (06:00–18:30), dark at night. */
   DN.effectiveStyle = function (style) {
@@ -368,83 +367,44 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
     return DN.gKeyOk() && flag !== false && (DN.gUsage()[kind] || 0) < DN.G_LIMITS[kind];
   };
 
-  // ---------------- Google map (Maps JavaScript API, drawn under the Leaflet map and kept in sync) ----------------
-  // Billed per map load (each time the layer is created), not per tile. The Map Tiles API was tried first and
-  // answered 403 ACCESS_DENIED for the owner's key, so it isn't used.
-  var DARK_STYLE = [
-    { elementType: 'geometry', stylers: [{ color: '#1b1f24' }] },
-    { elementType: 'labels.text.fill', stylers: [{ color: '#8f9aa6' }] },
-    { elementType: 'labels.text.stroke', stylers: [{ color: '#1b1f24' }] },
-    { featureType: 'poi', stylers: [{ visibility: 'off' }] },
-    { featureType: 'poi.park', elementType: 'geometry', stylers: [{ visibility: 'on' }, { color: '#1e2923' }] },
-    { featureType: 'road', elementType: 'geometry.fill', stylers: [{ color: '#2e353e' }] },
-    { featureType: 'road', elementType: 'geometry.stroke', stylers: [{ color: '#1f242a' }] },
-    { featureType: 'road.highway', elementType: 'geometry.fill', stylers: [{ color: '#3c4652' }] },
-    { featureType: 'road.highway', elementType: 'labels.text.fill', stylers: [{ color: '#b6bfc9' }] },
-    { featureType: 'transit', stylers: [{ visibility: 'off' }] },
-    { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#0f1b25' }] },
-    { featureType: 'administrative', elementType: 'geometry', stylers: [{ color: '#2b3139' }] }
-  ];
-  var LIGHT_STYLE = [
-    { featureType: 'poi.business', stylers: [{ visibility: 'off' }] },
-    { featureType: 'transit', elementType: 'labels.icon', stylers: [{ visibility: 'off' }] }
-  ];
-  var gFail = false, gjs = null, gjsLang = null;
-  function gFailWith(text) {
-    gFail = true;
-    DN.lastGoogleError = { at: Date.now(), host: 'maps.googleapis.com (Maps JavaScript API)', text: text };
-    DN.ls.set('lastGoogleError', DN.lastGoogleError);
-    DN.toast('Google map: ' + text.slice(0, 200) + ' — using OpenStreetMap', 9000);
-    DN.refreshTiles();
+  // ---------------- which map: Google (gmap.js, behaves like the Google Maps app) or Leaflet with OSM/CARTO tiles ----------------
+  var GHELP = { ApiNotActivatedMapError: 'Maps JavaScript API is not enabled in this project: Cloud Console → APIs & Services → Library → Maps JavaScript API → Enable.',
+    ApiProjectMapError: 'the key or its project can\'t use Maps JavaScript API (not enabled, or billing not linked to this project).',
+    BillingNotEnabledMapError: 'billing is not enabled for this project: Cloud Console → Billing → link a billing account.',
+    InvalidKeyMapError: 'the key is not valid (typo, or it was rotated/deleted).',
+    RefererNotAllowedMapError: 'the key has a website restriction: set Application restrictions to None.',
+    ExpiredKeyMapError: 'the key has expired or was rotated — paste the new key.',
+    MapIdError: 'the Map ID is wrong — check Settings → Google Map ID (or leave it empty).' };
+  var noG = null;
+  try { noG = sessionStorage.getItem('dnNoGmap'); } catch (e) { }
+  DN.gmapActive = !!(window.GL && DN.useGoogle('maps') && !noG);
+  if (DN.gmapActive) {
+    DN.L = window.GL;
+    map = DN.map = GL.map('map', {
+      key: DN.S.gKey, mapId: String(DN.S.gMapId || '').trim() || null, lang: DN.S.voiceLang === 'th' ? 'th' : 'en',
+      dark: DN.effectiveStyle() !== 'light',
+      onBuild: function () { DN.gCount('maps'); },
+      onFail: function (why) {
+        // remember why, then reload with the OpenStreetMap map for this session (Settings → "Retry Google now" clears it)
+        var text = (GHELP[why] ? why + ': ' + GHELP[why] : why);
+        DN.lastGoogleError = { at: Date.now(), host: 'maps.googleapis.com (Maps JavaScript API)', text: text };
+        DN.ls.set('lastGoogleError', DN.lastGoogleError);
+        try { sessionStorage.setItem('dnNoGmap', text); } catch (e) { }
+        location.reload();
+      }
+    }).setView([13.7466, 100.5393], 13, { animate: false });
+  } else {
+    DN.L = L;
+    map = DN.map = L.map('map', { zoomControl: false, attributionControl: true, worldCopyJump: true, tapTolerance: 20 })
+      .setView([13.7466, 100.5393], 13);
+    if (noG) setTimeout(function () { DN.toast('Google map: ' + noG.slice(0, 200) + ' — using OpenStreetMap', 9000); }, 1200);
   }
-  /** Loads the Maps JavaScript API once (the label language is fixed when it loads; a language change applies after a restart). */
-  function loadGoogleJs() {
-    if (window.google && google.maps && google.maps.Map) return Promise.resolve();
-    if (gjs) return gjs;
-    gjsLang = DN.S.voiceLang === 'th' ? 'th' : 'en';
-    gjs = new Promise(function (resolve, reject) {
-      var done = false;
-      window.__dnGmReady = function () { done = true; resolve(); };
-      // Google prints the exact reason to the console ("Google Maps JavaScript API error: ApiNotActivatedMapError …"): keep it
-      var mapErr = '', origErr = console.error;
-      console.error = function () {
-        var t = Array.prototype.join.call(arguments, ' ');
-        var m = t.match(/([A-Za-z]+MapError)/);
-        if (m && !mapErr) mapErr = m[1];
-        return origErr.apply(console, arguments);
-      };
-      var HELP = { ApiNotActivatedMapError: 'Maps JavaScript API is not enabled in this project: Cloud Console → APIs & Services → Library → Maps JavaScript API → Enable.',
-        ApiProjectMapError: 'the key or its project can\'t use Maps JavaScript API (not enabled, or billing not linked to this project).',
-        BillingNotEnabledMapError: 'billing is not enabled for this project: Cloud Console → Billing → link a billing account.',
-        InvalidKeyMapError: 'the key is not valid (typo, or it was rotated/deleted).',
-        RefererNotAllowedMapError: 'the key has a website restriction: set Application restrictions to None.',
-        ExpiredKeyMapError: 'the key has expired or was rotated — paste the new key.',
-        DeletedApiProjectMapError: 'the key\'s project was deleted.' };
-      // Google calls this when it refuses the key
-      window.gm_authFailure = function () {
-        setTimeout(function () {   // the console message usually arrives just after this call
-          var why = mapErr ? mapErr + ': ' + (HELP[mapErr] || 'see developers.google.com/maps/documentation/javascript/error-messages') :
-            'the key was refused for "Maps JavaScript API" (enable the API and allow the key to use it).';
-          gFailWith(why);
-        }, 400);
-      };
-      var sc = document.createElement('script');
-      sc.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(DN.S.gKey) + '&v=weekly&language=' + gjsLang +
-        '&region=TH&callback=__dnGmReady&loading=async';
-      sc.async = true;
-      sc.onerror = function () { reject(new Error('could not load maps.googleapis.com (no internet?)')); };
-      document.head.appendChild(sc);
-      setTimeout(function () { if (!done) reject(new Error('Google Maps did not load within 20 s')); }, 20000);
-    });
-    gjs.catch(function () { gjs = null; });
-    return gjs;
-  }
+
   function osmTiles() {
     // OpenStreetMap's own tiles (light personal use), darkened with a CSS filter at night
     return L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors', crossOrigin: true });
   }
   function showTiles(layer, filterClass) {
-    hideGoogle();
     if (tiles) map.removeLayer(tiles);
     tiles = layer.addTo(map);
     document.body.classList.toggle('osm-tiles', filterClass === 'osm');
@@ -452,34 +412,6 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
   }
   DN.tileProvider = function () { return shownProvider; };
 
-  // The real Google map sits under the (transparent) Leaflet map and follows its centre and zoom. Leaflet keeps all
-  // input and draws the route, chargers and car on top. One google.maps.Map is created per app start = one map load.
-  var gmap = null, gmapDiv = null;
-  function syncGoogle(e) {
-    if (!gmap || !document.body.classList.contains('gmap')) return;
-    var c = e && e.center ? e.center : map.getCenter(), z = e && e.zoom != null ? e.zoom : map.getZoom();
-    gmap.setCenter({ lat: c.lat, lng: c.lng });
-    if (gmap.getZoom() !== z) gmap.setZoom(z);
-  }
-  function showGoogle(light) {
-    if (!gmapDiv) {
-      gmapDiv = document.createElement('div'); gmapDiv.id = 'gmap';
-      var m = document.getElementById('map'); m.parentNode.insertBefore(gmapDiv, m);
-    }
-    if (tiles) { map.removeLayer(tiles); tiles = null; }
-    document.body.classList.remove('osm-tiles', 'gdark-filter');
-    document.body.classList.add('gmap');
-    var c = map.getCenter(), styles = light ? LIGHT_STYLE : DARK_STYLE;
-    if (!gmap) {
-      gmap = new google.maps.Map(gmapDiv, { center: { lat: c.lat, lng: c.lng }, zoom: map.getZoom(), disableDefaultUI: true,
-        gestureHandling: 'none', keyboardShortcuts: false, clickableIcons: false, isFractionalZoomEnabled: true, styles: styles,
-        backgroundColor: light ? '#e8eaed' : '#1b1f24' });
-      DN.gCount('maps');
-      map.on('move zoom zoomanim viewreset resize', syncGoogle);
-    } else gmap.setOptions({ styles: styles });
-    syncGoogle();
-  }
-  function hideGoogle() { document.body.classList.remove('gmap'); }
   var shownProvider = '';
   DN.setMapStyle = function (style) {
     var light = DN.effectiveStyle(style) === 'light';
@@ -488,17 +420,14 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
       key = '';
       if (!DN._warnedCarto) { DN._warnedCarto = true; setTimeout(function () { DN.toast('The CARTO map key field holds a Google key — not needed there. Put Google keys in "Google API key".', 7000); }, 1500); }
     }
-    var useG = !gFail && DN.useGoogle('maps');
-    var sig = light + '|' + key + '|' + useG + '|' + DN.S.voiceLang;
-    if (shownStyle === sig && tiles) return;
+    var sig = light + '|' + key + '|' + DN.gmapActive;
+    if (shownStyle === sig && (tiles || DN.gmapActive)) return;
     shownStyle = sig;
     document.body.classList.toggle('light', light);
-    if (useG) {
-      loadGoogleJs().then(function () {
-        if (shownStyle !== sig || gFail) return;
-        try { showGoogle(light); shownProvider = 'google'; } catch (e) { gFailWith('Google map could not start: ' + e.message); }
-      }, function (e) { gFailWith(e.message); });
-      if (!tiles) { showTiles(osmTiles(), 'osm'); shownProvider = 'osm'; }   // something to look at while Google loads
+    if (DN.gmapActive) {   // Google's own light/dark map (a switch re-creates the map: one more map load)
+      map.setDark(!light);
+      shownProvider = 'google';
+      document.body.classList.remove('osm-tiles');
       return;
     }
     if (key) {
@@ -508,10 +437,17 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
       shownProvider = 'carto';
     } else { showTiles(osmTiles(), 'osm'); shownProvider = 'osm'; }
   };
-  DN.refreshTiles = function (retryGoogle) { if (retryGoogle) gFail = false; shownStyle = null; DN.setMapStyle(DN.S.mapStyle); };
+  /** retryGoogle: forget the last Google failure and reload (the map type is chosen at start-up). */
+  DN.refreshTiles = function (retryGoogle) {
+    if (retryGoogle) {
+      try { sessionStorage.removeItem('dnNoGmap'); } catch (e) { }
+      if (DN.useGoogle('maps') !== DN.gmapActive || !DN.gmapActive) { location.reload(); return; }
+    }
+    shownStyle = null; DN.setMapStyle(DN.S.mapStyle);
+  };
   DN.setMapStyle(DN.S.mapStyle);
   setInterval(function () { DN.setMapStyle(DN.S.mapStyle); }, 60000);   // follows the clock in 'auto'
-  map.attributionControl.setPrefix(false);
+  if (map.attributionControl) map.attributionControl.setPrefix(false);
 
   /** Pixel offset of the visible map centre (the panel and HUD cover part of the map). */
   DN.viewOffset = function () {
@@ -525,14 +461,16 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
     if (portrait) return { paddingTopLeft: [30, hud.offsetHeight + 30], paddingBottomRight: [70, hidden ? 30 : panel.offsetHeight + 30] };
     return { paddingTopLeft: [hidden ? 30 : panel.offsetWidth + 40, 30], paddingBottomRight: [hud.offsetWidth + 30, 30] };
   };
-  DN.centerOn = function (ll, zoom, anim) {
+  /** cam (Google map only): { heading, tilt } for the follow camera. */
+  DN.centerOn = function (ll, zoom, anim, cam) {
     var z = zoom || map.getZoom(), off = DN.viewOffset();
+    if (map.centerWithOffset) { map.centerWithOffset(ll, z, off, anim, cam ? cam.heading : null, cam ? cam.tilt : null); return; }
     var p = map.project(L.latLng(ll), z).subtract(L.point(off[0], off[1]));
     map.setView(map.unproject(p, z), z, { animate: anim !== false });
   };
 
-  // long-press (touch) or right-click (desktop) on the map
-  (function () {
+  // long-press (touch) or right-click (desktop) on the map. The Google map reports long presses itself ('contextmenu').
+  if (!map.isGoogle) (function () {
     var timer = null, start = null, fired = 0;
     var el = map.getContainer();
     function cancel() { clearTimeout(timer); timer = null; }
@@ -561,28 +499,72 @@ var DN = window.DN = { hooks: { tel: [], tab: [] } };
   // ---------------- car marker + follow ----------------
   var carSvg = '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="rgba(62,166,255,0.18)"/>' +
     '<path d="M20 5 L31 33 L20 27 L9 33 Z" fill="#3ea6ff" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg>';
-  var carIcon = L.divIcon({ className: '', html: '<div class="car-icon" id="car-icon" style="width:44px;height:44px">' + carSvg + '</div>', iconSize: [44, 44], iconAnchor: [22, 22] });
+  var carIcon = DN.L.divIcon({ className: '', html: '<div class="car-icon" id="car-icon" style="width:44px;height:44px">' + carSvg + '</div>', iconSize: [44, 44], iconAnchor: [22, 22] });
   var car = null, accCircle = null, follow = true, lastHeading = 0;
+  DN.manualCam = false;   // the user pinched / rotated / tilted: keep following, but keep their zoom and angle until Re-center
+  DN.zoomNow = function () { return map.cam ? map.cam.zoom : map.getZoom(); };
+  /** Follow camera for the Google map: heading-up + tilted while driving (Settings), as the user left it otherwise. */
+  function followCam() {
+    if (!map.isGoogle || DN.manualCam) return null;
+    if (!DN.driveOn) return { heading: map.getHeading(), tilt: map.getTilt() };
+    return { heading: DN.S.mapHeadingUp !== false ? lastHeading : 0, tilt: DN.S.mapTilt !== false ? 45 : 0 };
+  }
   DN.follow = function (on) {
     follow = on;
     $('#f-follow').classList.toggle('on', on);
-    if (on && DN.carLL) DN.centerOn(DN.carLL, Math.max(map.getZoom(), 15));
+    if (on) { DN.manualCam = false; DN.manualZoom = false; }
+    if (on && DN.carLL) DN.centerOn(DN.carLL, Math.max(DN.zoomNow(), 15), true, followCam());
+    updateCompass();
   };
   DN.isFollowing = function () { return follow; };
   map.on('dragstart', function () { if (follow) DN.follow(false); });
+  // two fingers / mouse wheel / +- buttons: keep following, keep the user's zoom (and on Google their rotation/tilt)
+  map.on('userzoom', function () { DN.manualZoom = true; DN.manualCam = true; updateCompass(); });
+  if (!map.isGoogle) {
+    map.getContainer().addEventListener('touchstart', function (e) { if (e.touches.length >= 2) { DN.manualZoom = true; } }, { passive: true });
+    map.getContainer().addEventListener('wheel', function () { DN.manualZoom = true; }, { passive: true });
+  }
+
+  function arrow() {
+    var ic = document.getElementById('car-icon');
+    if (ic) ic.style.transform = 'rotate(' + (lastHeading - (map.getHeading ? map.getHeading() : 0)) + 'deg)';
+  }
+  map.on('camera', function () { arrow(); updateCompass(); });
+
+  // compass (Google map): shows when the map is turned; tap = north-up / back to heading-up while driving
+  var compassShown = null;
+  function updateCompass() {
+    var b = $('#f-compass'); if (!b) return;
+    var h = map.getHeading ? map.getHeading() : 0, show = !!map.isGoogle && (Math.abs(((h + 540) % 360) - 180) < 178 || (DN.driveOn && DN.S.mapHeadingUp !== false));
+    if (show !== compassShown) { b.classList.toggle('hidden', !show); compassShown = show; }
+    var n = b.firstChild; if (n && n.style) n.style.transform = 'rotate(' + (-h) + 'deg)';
+  }
+  DN.updateCompass = updateCompass;
+  var cb = $('#f-compass');
+  if (cb) cb.addEventListener('click', function () {
+    if (!map.isGoogle) return;
+    if (DN.driveOn && follow && !DN.manualCam) {
+      var up = DN.S.mapHeadingUp === false;   // toggle heading-up ⇄ north-up while driving
+      DN.save({ mapHeadingUp: up }); DN.toast(up ? 'Map turns with the car' : 'North up');
+      if (DN.carLL) DN.centerOn(DN.carLL, DN.zoomNow(), true, followCam());
+    } else {
+      map.setCamera({ heading: 0, tilt: 0 });
+      DN.manualCam = false;
+    }
+  });
 
   function updateCar(t) {
     if (!ok(t.lat)) return;
     var ll = [t.lat, t.lng], first = !DN.carLL;
     DN.carLL = ll;
     if (!car) {
-      car = L.marker(ll, { icon: carIcon, interactive: false, zIndexOffset: 1000, keyboard: false }).addTo(map);
-      accCircle = L.circle(ll, { radius: t.acc || 20, color: '#3ea6ff', weight: 1, opacity: 0.4, fillOpacity: 0.06, interactive: false }).addTo(map);
+      car = DN.L.marker(ll, { icon: carIcon, interactive: false, zIndexOffset: 1000, keyboard: false }).addTo(map);
+      accCircle = DN.L.circle(ll, { radius: t.acc || 20, color: '#3ea6ff', weight: 1, opacity: 0.4, fillOpacity: 0.06, interactive: false }).addTo(map);
     } else { car.setLatLng(ll); accCircle.setLatLng(ll).setRadius(t.acc || 20); }
     if (ok(t.heading) && (t.speed || 0) > 3) lastHeading = t.heading;
-    var ic = document.getElementById('car-icon');
-    if (ic) ic.style.transform = 'rotate(' + lastHeading + 'deg)';
-    if (follow) DN.centerOn(ll, first ? 15 : map.getZoom(), !first);
+    arrow();
+    if (follow) DN.centerOn(ll, first ? 15 : DN.zoomNow(), !first, followCam());
+    updateCompass();
   }
 
   // ---------------- HUD ----------------

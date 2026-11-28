@@ -49,6 +49,9 @@
 </div>
 
 <div id="fabs">
+  <button class="fab hidden" id="f-compass" title="North up / heading up"><svg viewBox="0 0 40 40" width="30" height="30">
+    <path d="M20 4 L26 20 L20 17 L14 20 Z" fill="#ff5a5f"/><path d="M20 36 L14 20 L20 23 L26 20 Z" fill="currentColor" opacity="0.6"/>
+    <text x="20" y="13.5" text-anchor="middle" font-size="7" font-weight="700" fill="#fff">N</text></svg></button>
   <button class="fab" id="f-drive" title="Drive view">🚗</button>
   <button class="fab" id="f-cam" title="Camera window">📷</button>
   <button class="fab" id="f-style" title="Light / dark map">🌓</button>
@@ -115,6 +118,7 @@
 </div>
 
 <script src="lib/leaflet.js"></script>
+<script src="js/gmap.js"></script>
 <script src="js/core.js"></script>
 <script src="js/route.js"></script>
 <script src="js/trips.js"></script>

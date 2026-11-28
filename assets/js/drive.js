@@ -14,7 +14,9 @@
     DN.driveOn = on;
     document.body.classList.toggle('drive', on);
     DN.backStack = DN.backStack.filter(function (f) { return f !== exitDrive; });
-    if (on) { DN.backStack.push(exitDrive); DN.follow(true); map.setZoom(Math.max(map.getZoom(), 16)); resize(); }
+    if (on) { DN.backStack.push(exitDrive); DN.follow(true); resize(); }
+    else if (map.isGoogle && DN.isFollowing()) map.setCamera({ heading: 0, tilt: 0 });   // parked: flat and north-up again
+    if (DN.updateCompass) DN.updateCompass();
     setTimeout(function () { map.invalidateSize(); if (DN.carLL && DN.isFollowing()) DN.centerOn(DN.carLL); }, 50);
     renderTrip();
   }
@@ -116,7 +118,7 @@
     var a = t && t.getAttribute ? t.getAttribute('data-a') : null; if (!a) return;
     if (a === 'end') { DN.clearPlan(); renderTrip(); }
     if (a === 'voice') { DN.save({ voiceOn: !S().voiceOn }); renderTrip(); }
-    if (a === 'over' && DN.plan) { DN.follow(false); map.fitBounds(L.latLngBounds(DN.plan.P.pts), DN.fitOpts()); }
+    if (a === 'over' && DN.plan) { DN.follow(false); map.fitBounds(DN.L.latLngBounds(DN.plan.P.pts), DN.fitOpts()); }
     if (a === 'gmaps') DN.navigateNext();
     if (a === 'search') { exitDrive(); DN.showTab('route'); setTimeout(function () { $('#q').focus(); }, 300); }
   });
@@ -129,9 +131,9 @@
     if (S().autoDrive && !manualOff && !DN.driveOn && movingTicks >= 3) setDrive(true);
     if (Date.now() - stillSince > 180000) { manualOff = false; if (DN.driveOn && !(DN.plan && DN.live && DN.live.remKm > 0.3)) setDrive(false); }
     if (DN.driveOn) { renderStatus(t); renderTrip(); }
-    if (DN.driveOn && DN.isFollowing() && DN.carLL) {
+    if (DN.driveOn && DN.isFollowing() && DN.carLL && !DN.manualZoom) {   // auto zoom by speed, unless the user zoomed
       var z = (t.speed || 0) > 90 ? 15 : (t.speed || 0) > 50 ? 16 : 17;
-      if (map.getZoom() !== z && !map._animatingZoom) DN.centerOn(DN.carLL, z);
+      if (Math.abs(DN.zoomNow() - z) > 0.05 && !map._animatingZoom) DN.centerOn(DN.carLL, z);
     }
   });
   DN.onPlan = function (quiet) { renderTrip(); if (!quiet && DN.driveOn && DN.announceStart) DN.announceStart(); };

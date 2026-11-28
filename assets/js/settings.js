@@ -60,7 +60,9 @@
       'search, traffic-aware routes and chargers (with live free/busy where Google has it). The 3D road view and speed limits always come from OpenStreetMap. ' +
       'The battery prediction is always this app\'s own model.</div>' +
       '<div class="field"><label>Google API key (search + routes only — not the map)</label><input type="password" data-k="gKey" value="' + esc(s.gKey) + '" placeholder="AIza…" autocomplete="off"></div>' +
-      toggle('gTiles', 'Use Google for the map') + toggle('gSearch', 'Use Google for search') + toggle('gRoute', 'Use Google for routes (traffic)') +
+      toggle('gTiles', 'Use Google for the map') +
+      '<div class="field"><label>Google Map ID (optional)</label><input type="text" data-k="gMapId" value="' + esc(s.gMapId) + '" placeholder="empty = Google\'s demo map ID" spellcheck="false" autocomplete="off"></div>' +
+      toggle('mapHeadingUp', 'Map turns with the car while driving') + toggle('mapTilt', '3D tilt while driving') + toggle('gSearch', 'Use Google for search') + toggle('gRoute', 'Use Google for routes (traffic)') +
       toggle('gChargers', 'Use Google for chargers (live availability)') +
       '<div class="small muted">Map now: ' + ({ google: 'Google', carto: 'CARTO', osm: 'OpenStreetMap' }[DN.tileProvider()] || '…') + '. This month: ' +
       (gu.maps || 0) + ' map loads, ' + (gu.search || 0) + ' searches, ' + (gu.route || 0) + ' routes, ' +
@@ -121,7 +123,8 @@
         if (k === 'capacity' || k === 'dcKw') patch.variant = 'custom';
         DN.save(patch);
         if (k === 'variant' || k === 'capacity' || k === 'dcKw' || k === 'tgToken') render();
-        if (k === 'cartoKey' || k === 'gKey' || k === 'gTiles') DN.refreshTiles(true);
+        if (k === 'gMapId' && DN.gmapActive) { setTimeout(function () { location.reload(); }, 300); return; }   // the map is built with its ID
+        if (k === 'cartoKey' || k === 'gKey' || k === 'gTiles' || k === 'gMapId') DN.refreshTiles(true);
         if (k === 'voiceLang') DN.say && DN.say(v === 'th' ? 'ทดสอบเสียงนำทาง' : 'Voice guidance test');
         if (DN.onSettingsChanged && /capacity|dcKw|variant|reserve|arriveMin|maxCharge|acKw|manualSoc|gKey|gRoute/.test(k)) DN.onSettingsChanged();
       });

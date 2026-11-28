@@ -527,7 +527,7 @@
   // =====================================================================
   // Plan state + drawing
   // =====================================================================
-  var layers = L.layerGroup().addTo(map), chgLayer = L.layerGroup().addTo(map), nearLayer = L.layerGroup().addTo(map);
+  var layers = DN.L.layerGroup().addTo(map), chgLayer = DN.L.layerGroup().addTo(map), nearLayer = DN.L.layerGroup().addTo(map);
   DN.dest = null; DN.plan = null;
   var manualStops = [], planSeq = 0, routeChargers = null;
 
@@ -623,30 +623,30 @@
   function draw(fit) {
     var pl = DN.plan, P = pl.P;
     layers.clearLayers(); chgLayer.clearLayers();
-    L.polyline(P.pts, { color: '#000', weight: 11, opacity: 0.45, interactive: false }).addTo(layers);
+    DN.L.polyline(P.pts, { color: '#000', weight: 11, opacity: 0.45, interactive: false }).addTo(layers);
     // colour the line by predicted SOC
     var start = 0, band = socBand(P.soc[0]);
     for (var i = 1; i < P.pts.length; i++) {
       var b = socBand(P.soc[i]);
       if (b !== band || i === P.pts.length - 1) {
-        L.polyline(P.pts.slice(start, i + 1), { color: BAND_COL[band], weight: 6.5, opacity: 0.95, interactive: false }).addTo(layers);
+        DN.L.polyline(P.pts.slice(start, i + 1), { color: BAND_COL[band], weight: 6.5, opacity: 0.95, interactive: false }).addTo(layers);
         start = i; band = b;
       }
     }
-    L.marker([DN.dest.lat, DN.dest.lng], { icon: L.divIcon({ className: '', html: '<div class="pin"></div>', iconSize: [22, 22], iconAnchor: [11, 22] }) })
+    DN.L.marker([DN.dest.lat, DN.dest.lng], { icon: DN.L.divIcon({ className: '', html: '<div class="pin"></div>', iconSize: [22, 22], iconAnchor: [11, 22] }) })
       .addTo(layers);
     // all chargers found along the route (small), chosen stops (big, labelled)
     var stopIds = {}; pl.stops.forEach(function (s) { stopIds[s.id] = 1; });
     (routeChargers || []).forEach(function (c) { if (!stopIds[c.id] && c.off <= 2) chargerMarker(c, false).addTo(chgLayer); });
     pl.stops.forEach(function (s, i) { chargerMarker(s, true, i).addTo(chgLayer); });
-    if (fit) { DN.follow(false); map.fitBounds(L.latLngBounds(P.pts), DN.fitOpts()); }
+    if (fit) { DN.follow(false); map.fitBounds(DN.L.latLngBounds(P.pts), DN.fitOpts()); }
   }
 
   function chargerMarker(c, isStop, i) {
     var size = isStop ? 34 : 26;
     var html = '<div class="chg ' + (c.dc ? 'dc ' : '') + (isStop ? 'stopm' : '') + '">' + (isStop ? (i + 1) : '⚡') + '</div>' +
       (isStop ? '<span class="chg-label">' + Math.round(c.arrive) + '→' + c.target + '%</span>' : '');
-    var m = L.marker([c.lat, c.lng], { icon: L.divIcon({ className: '', html: html, iconSize: [size, size], iconAnchor: [size / 2, size / 2] }),
+    var m = DN.L.marker([c.lat, c.lng], { icon: DN.L.divIcon({ className: '', html: html, iconSize: [size, size], iconAnchor: [size / 2, size / 2] }),
       zIndexOffset: isStop ? 500 : 0 });
     m.bindPopup(function () { return chargerPopup(c); }, { autoPanPaddingTopLeft: [DN.$('#panel').offsetWidth + 20, 20] });
     return m;
@@ -746,7 +746,7 @@
     $('#p-nav').onclick = function (e) { e.preventDefault(); navigateNext(); };
     $('#p-start').onclick = function () { if (DN.startDrive) DN.startDrive(); };
     $('#p-chg').onclick = function () {
-      if (routeChargers) { map.fitBounds(L.latLngBounds(P.pts), DN.fitOpts()); return; }
+      if (routeChargers) { map.fitBounds(DN.L.latLngBounds(P.pts), DN.fitOpts()); return; }
       this.innerHTML = '<span class="spinner"></span>Loading';
       chargersOnRoute(P).then(function (list) {
         routeChargers = snap(P, list); draw(false); renderPlan();
@@ -856,7 +856,7 @@
       DN.$$('#nearby .item').forEach(function (row) {
         row.onclick = function () { var x = top[+row.getAttribute('data-i')]; DN.follow(false); map.setView([x.lat, x.lng], 16); };
       });
-      if (list.length) { DN.follow(false); map.fitBounds(L.latLngBounds(list.slice(0, 12).map(function (x) { return [x.lat, x.lng]; }).concat([c])), DN.fitOpts()); }
+      if (list.length) { DN.follow(false); map.fitBounds(DN.L.latLngBounds(list.slice(0, 12).map(function (x) { return [x.lat, x.lng]; }).concat([c])), DN.fitOpts()); }
     }, function (e) {
       $('#nearby').innerHTML = '<div class="card"><div class="warnbox">Could not load chargers: ' + esc(e.message) + '</div></div>';
     });

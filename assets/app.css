@@ -413,3 +413,14 @@ body:not(.lp-road) .dpi-chg .t1 { font-size: 0.85rem; }
 body:not(.lp-road) .dpi-chg .t2 { font-size: 0.68rem; }
 body.drive:not(.lp-road) .dp-speed b { font-size: 3.6rem; }
 body.drive:not(.lp-road) .dp-top { padding-bottom: 0.1rem; }
+
+/* Google map (gmap.js): compass + popups in the app's theme */
+#f-compass svg { transition: transform 0.15s linear; color: var(--text); }
+.gm-style .gm-style-iw-c { background: var(--card) !important; color: var(--text); padding: 0 !important; border-radius: var(--r) !important; box-shadow: var(--shadow) !important; }
+.gm-style .gm-style-iw-d { overflow: auto !important; padding: 0.8rem 0.9rem !important; }
+.gm-style .gm-style-iw-tc::after { background: var(--card) !important; }
+.gm-style .gm-style-iw-chr { position: absolute; right: 0; top: 0; }
+.gm-style .gm-ui-hover-effect span { background-color: var(--muted) !important; }
+.gpop { font-size: 0.9rem; min-width: 14rem; color: var(--text); }
+.gpop b { font-size: 1rem; }
+.gpop .btns { margin-top: 0.6rem; }

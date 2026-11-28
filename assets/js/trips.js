@@ -2,7 +2,7 @@
 'use strict';
 (function () {
   var $ = DN.$, esc = DN.esc, ok = DN.ok, fmt = DN.fmt, map = DN.map;
-  var el = $('#tab-trips'), pathLayer = L.layerGroup().addTo(map), detailId = null;
+  var el = $('#tab-trips'), pathLayer = DN.L.layerGroup().addTo(map), detailId = null;
   var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   function day(ms) { var d = new Date(ms); return DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()]; }
   function startOfWeek() { var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); }
@@ -157,11 +157,11 @@
     var path = (t.path || []).filter(function (p) { return p && ok(p[0]); });
     if (path.length > 1) {
       DN.follow(false);
-      L.polyline(path, { color: '#000', weight: 9, opacity: 0.4, interactive: false }).addTo(pathLayer);
-      L.polyline(path, { color: '#3ea6ff', weight: 5, opacity: 0.95, interactive: false }).addTo(pathLayer);
-      L.circleMarker(path[0], { radius: 7, color: '#fff', weight: 2, fillColor: '#34d07b', fillOpacity: 1 }).addTo(pathLayer);
-      L.circleMarker(path[path.length - 1], { radius: 7, color: '#fff', weight: 2, fillColor: '#ff5a5f', fillOpacity: 1 }).addTo(pathLayer);
-      map.fitBounds(L.latLngBounds(path), DN.fitOpts());
+      DN.L.polyline(path, { color: '#000', weight: 9, opacity: 0.4, interactive: false }).addTo(pathLayer);
+      DN.L.polyline(path, { color: '#3ea6ff', weight: 5, opacity: 0.95, interactive: false }).addTo(pathLayer);
+      DN.L.circleMarker(path[0], { radius: 7, color: '#fff', weight: 2, fillColor: '#34d07b', fillOpacity: 1 }).addTo(pathLayer);
+      DN.L.circleMarker(path[path.length - 1], { radius: 7, color: '#fff', weight: 2, fillColor: '#ff5a5f', fillOpacity: 1 }).addTo(pathLayer);
+      map.fitBounds(DN.L.latLngBounds(path), DN.fitOpts());
     }
   }
 
