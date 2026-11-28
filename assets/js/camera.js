@@ -126,7 +126,7 @@
       var short = c.name.split('.').pop();
       var rows = (c.values || []).map(function (r) {
         var key = c.name + '#' + r.m, changed = prev && prevVal[key] !== undefined && prevVal[key] !== r.v;
-        return '<tr class="' + (changed ? 'chg' : '') + '"><td>' + esc(r.m) + '</td><td class="' + (r.e ? 'err' : 'ok') + ' num">' + esc(r.e || r.v) + '</td>' +
+        return '<tr class="' + (changed ? 'changed' : '') + '"><td>' + esc(r.m) + '</td><td class="' + (r.e ? 'err' : 'ok') + ' num">' + esc(r.e || r.v) + '</td>' +
           '<td class="pick"><button data-spec="' + esc(key) + '" data-as="sigLeft">L</button><button data-spec="' + esc(key) + '" data-as="sigRight">R</button>' +
           '<button data-spec="' + esc(key) + '" data-as="gearSpec">G</button></td></tr>';
       }).join('');
